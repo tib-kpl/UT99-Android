@@ -78,6 +78,20 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    /** Console menu main screen: offer a newer release over the menu, never during a match. */
+    public static void ut99ShowUpdatePrompt() {
+        final GameActivity activity = sUt99V64ActivityRef != null ? sUt99V64ActivityRef.get() : null;
+        if (activity == null) return;
+        activity.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                UpdateChecker.offerOverMenu(activity, BuildConfig.BUILD_NUMBER, BuildConfig.CONSOLE_MENU ? "console-menu" : "classic-menu",
+                        new java.util.concurrent.Callable<Boolean>() {
+                            @Override public Boolean call() { return activity.ut99RetroTouchUiState() != 2; }
+                        });
+            }
+        });
+    }
+
     /** Console menu entry "Games and files": leave to the game data manager of the launcher. */
     public static void ut99OpenGameFiles() {
         final GameActivity activity = sUt99V64ActivityRef != null ? sUt99V64ActivityRef.get() : null;

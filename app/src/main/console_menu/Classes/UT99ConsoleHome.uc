@@ -15,6 +15,7 @@ var localized string BackText, HintText, CampaignText, QuitText, FilesText;
 var Font MenuFont;
 var bool bScrollDrag;
 var int LeaveRow, QuitRow, FilesRow;
+var bool bUpdateAsked;
 var int BackRow;
 var localized string ResumeText, LeaveText, MainLocation, PauseLocation;
 var localized string LANMenuText, InternetMenuText, AddressMenuText;
@@ -111,6 +112,12 @@ function WindowShown()
 {
     Super.WindowShown();
     UT99ConsoleRoot(Root).ChooseMapBackdrop();
+    // Once per launch, outside a match: let the app offer a newer release over this menu.
+    if(!bUpdateAsked && !UT99ConsoleRoot(Root).IsGameplayMenu())
+    {
+        bUpdateAsked = True;
+        GetPlayerOwner().ConsoleCommand("ANDROID_UPDATE_PROMPT");
+    }
     if(Page != None)
     {
         Page.ShowWindow();

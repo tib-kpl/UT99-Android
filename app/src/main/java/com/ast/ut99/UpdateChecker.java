@@ -36,32 +36,62 @@ final class UpdateChecker {
 
     private UpdateChecker() {}
 
-    static void check(final Activity activity, final int currentBuild, final String assetKey) {
-        if (currentBuild <= 0) return;
+    /**
+     * Runs the update check before the game starts, then calls {@code proceed} exactly once:
+     * at once when nothing is due, after the player answered when a newer build is waiting,
+     * and after at most four seconds when the network is slow. The offer is therefore shown
+     * by the launcher itself, never over a running match.
+     */
+    static void checkThen(final Activity activity, final int currentBuild, final String assetKey, final Runnable proceed) {
+        final boolean[] done = {false};
+        final Runnable once = new Runnable() {
+            @Override public void run() {
+                synchronized (done) {
+                    if (done[0]) return;
+                    done[0] = true;
+                }
+                proceed.run();
+            }
+        };
+        if (currentBuild <= 0) { once.run(); return; }
         final Context app = activity.getApplicationContext();
         final SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        offerCached(activity, prefs, currentBuild, false);
-        long now = System.currentTimeMillis();
-        if (now - prefs.getLong("last_check", 0L) < CHECK_INTERVAL_MS) return;
+        if (pending(prefs, currentBuild)) { offer(activity, prefs, once); return; }
+        if (System.currentTimeMillis() - prefs.getLong("last_check", 0L) < CHECK_INTERVAL_MS) { once.run(); return; }
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(once, 4000);
         new Thread(new Runnable() {
             @Override public void run() {
-                try {
-                    HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/" + REPO + "/releases/latest").openConnection();
-                    c.setConnectTimeout(6000);
-                    c.setReadTimeout(8000);
-                    c.setRequestProperty("Accept", "application/vnd.github+json");
-                    c.setRequestProperty("User-Agent", "UpdateChecker");
-                    if (c.getResponseCode() != 200) return;
-                    InputStream in = c.getInputStream();
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                    in.close();
-                    JSONObject release = new JSONObject(out.toString("UTF-8"));
-                    String tag = release.optString("tag_name", "");
-                    int at = tag.indexOf("-build");
-                    if (at < 0) return;
+                fetchLatest(prefs, assetKey, 3000);
+                activity.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        synchronized (done) { if (done[0]) return; }
+                        if (activity.isFinishing()) { once.run(); return; }
+                        if (pending(prefs, currentBuild)) offer(activity, prefs, once);
+                        else once.run();
+                    }
+                });
+            }
+        }, "update-check").start();
+    }
+
+    private static void fetchLatest(SharedPreferences prefs, String assetKey, int timeoutMs) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/" + REPO + "/releases/latest").openConnection();
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            c.setRequestProperty("User-Agent", "UpdateChecker");
+            if (c.getResponseCode() == 200) {
+                InputStream in = c.getInputStream();
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+                JSONObject release = new JSONObject(out.toString("UTF-8"));
+                String tag = release.optString("tag_name", "");
+                int at = tag.indexOf("-build");
+                if (at >= 0) {
                     String digits = tag.substring(at + 6);
                     int dot = digits.indexOf('.');
                     if (dot >= 0) digits = digits.substring(0, dot);
@@ -82,12 +112,34 @@ final class UpdateChecker {
                             .putInt("latest_build", build).putString("latest_tag", tag)
                             .putString("latest_url", url).putString("latest_name", name)
                             .putString("latest_page", release.optString("html_url", "")).apply();
-                    activity.runOnUiThread(new Runnable() {
-                        @Override public void run() { offerCached(activity, prefs, currentBuild, true); }
-                    });
-                } catch (Throwable ignored) {
-                    // Offline, old TLS stack, rate limit: the next launch tries again.
                 }
+            }
+        } catch (Throwable ignored) {
+            // Offline, old TLS stack, rate limit: the next launch tries again.
+        }
+    }
+
+    /**
+     * Called from the game's main menu: fetches the latest release when due and offers it over
+     * the menu, unless {@code canShow} says a match is running by then.
+     */
+    static void offerOverMenu(final Activity activity, final int currentBuild, final String assetKey,
+                              final java.util.concurrent.Callable<Boolean> canShow) {
+        if (currentBuild <= 0) return;
+        final Context app = activity.getApplicationContext();
+        final SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                if (System.currentTimeMillis() - prefs.getLong("last_check", 0L) >= CHECK_INTERVAL_MS)
+                    fetchLatest(prefs, assetKey, 8000);
+                activity.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            if (activity.isFinishing() || !pending(prefs, currentBuild) || !canShow.call()) return;
+                        } catch (Exception e) { return; }
+                        offer(activity, prefs, new Runnable() { @Override public void run() { } });
+                    }
+                });
             }
         }, "update-check").start();
     }
@@ -96,17 +148,16 @@ final class UpdateChecker {
         return Locale.getDefault().getLanguage().equals("fr");
     }
 
-    // lateResult: the answer came back after the launcher was set up. Then the dialog is
-    // only shown while the launcher is still the screen in front; once the game has taken
-    // over, the update waits for the next launch instead of popping up in a match.
-    private static void offerCached(final Activity activity, final SharedPreferences prefs, int currentBuild, boolean lateResult) {
-        if (activity.isFinishing()) return;
-        if (lateResult && !activity.hasWindowFocus()) return;
+    private static boolean pending(SharedPreferences prefs, int currentBuild) {
+        int latest = prefs.getInt("latest_build", 0);
+        return latest > currentBuild && latest > prefs.getInt("ignored_build", 0)
+                && prefs.getString("latest_url", "").length() > 0;
+    }
+
+    private static void offer(final Activity activity, final SharedPreferences prefs, final Runnable proceed) {
+        if (activity.isFinishing()) { proceed.run(); return; }
         final int latest = prefs.getInt("latest_build", 0);
         final String url = prefs.getString("latest_url", "");
-        if (latest <= currentBuild || latest <= prefs.getInt("ignored_build", 0) || url.length() == 0) return;
-        if (prefs.getInt("offered_build", 0) == latest && prefs.getBoolean("offer_open", false)) return;
-        prefs.edit().putInt("offered_build", latest).putBoolean("offer_open", true).apply();
         final String tag = prefs.getString("latest_tag", "");
         final String file = prefs.getString("latest_name", "update.apk");
         final String page = prefs.getString("latest_page", "");
@@ -119,18 +170,20 @@ final class UpdateChecker {
                     .setCancelable(false)
                     .setPositiveButton(fr ? "Mettre à jour" : "Update", new DialogInterface.OnClickListener() {
                         @Override public void onClick(DialogInterface d, int w) {
-                            prefs.edit().putBoolean("offer_open", false).apply();
+                            // Stay in the launcher: Android shows the install prompt when the
+                            // download is done. Relaunching the app starts the game again.
                             download(activity, url, file, page, fr);
                         }
                     })
                     .setNegativeButton(fr ? "Ignorer" : "Ignore", new DialogInterface.OnClickListener() {
                         @Override public void onClick(DialogInterface d, int w) {
-                            prefs.edit().putInt("ignored_build", latest).putBoolean("offer_open", false).apply();
+                            prefs.edit().putInt("ignored_build", latest).apply();
+                            proceed.run();
                         }
                     })
                     .show();
         } catch (Throwable t) {
-            prefs.edit().putBoolean("offer_open", false).apply();
+            proceed.run();
         }
     }
 
