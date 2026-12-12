@@ -5896,6 +5896,24 @@ UBOOL UNSDLViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
     }
 #endif /* UT99_ANDROID_BLOCK_WEB_COMMANDS_V51 */
 #ifdef PLATFORM_ANDROID
+    if( ParseCommand(&Cmd,TEXT("ANDROID_OPEN_GAME_FILES")) )
+    {
+        // Console menu "Games and files": hand over to the Java game data manager.
+        JNIEnv* Env=(JNIEnv*)SDL_AndroidGetJNIEnv();
+        if( Env )
+        {
+            jclass C=Env->FindClass("com/ast/ut99/GameActivity");
+            if( !C ) Env->ExceptionClear();
+            else
+            {
+                jmethodID M=Env->GetStaticMethodID(C,"ut99OpenGameFiles","()V");
+                if( M ) Env->CallStaticVoidMethod(C,M);
+                if( Env->ExceptionCheck() ) Env->ExceptionClear();
+                Env->DeleteLocalRef(C);
+            }
+        }
+        return 1;
+    }
     if( ParseCommand(&Cmd,TEXT("ANDROID_AUDIO_PING")) )
     {
         UT99_ANDROID_SDL_LOGI( "UT99_ANDROID_V50_SOUND_ATTEMPT audio ping command reached" );

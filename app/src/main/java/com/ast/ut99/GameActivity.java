@@ -78,6 +78,21 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    /** Console menu entry "Games and files": leave to the game data manager of the launcher. */
+    public static void ut99OpenGameFiles() {
+        final GameActivity activity = sUt99V64ActivityRef != null ? sUt99V64ActivityRef.get() : null;
+        if (activity == null) return;
+        activity.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                android.content.Intent launcher = new android.content.Intent(activity, MainActivity.class);
+                launcher.putExtra("wait_for_game_pid", android.os.Process.myPid());
+                launcher.putExtra("manage_game_data", true);
+                activity.startActivity(launcher);
+                activity.finish();
+            }
+        });
+    }
+
     public static void ut99ApplyResolutionScaleV64(final int percent) {
         // Compatibility bridge for older native code paths. The old 75%/50% modes
         // are intentionally mapped to Native because v166 removes percentage surface scaling.

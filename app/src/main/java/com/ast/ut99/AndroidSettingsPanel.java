@@ -82,11 +82,17 @@ final class AndroidSettingsPanel extends ContextWrapper {
     }
 
     private void data() {
-        menu.section(text("Emplacement du jeu", "Game location"));
-        menu.path(root.getAbsolutePath());
-        menu.button(text("Changer de fichiers ou d’emplacement…", "Change game data or location…"), () ->
-                confirm(text("Quitter la partie et ouvrir le gestionnaire de fichiers du jeu ? Les fichiers actuels seront conservés.",
-                        "Leave the match and open the game data manager? Current files will be preserved."), DATA));
+        File base = UT99Paths.baseGameRoot(this), tacticalOps = UT99Paths.tacticalOpsRoot(this);
+        menu.section(text("Jeux installés", "Installed games"));
+        menu.path("Unreal Tournament : " + (base != null ? base.getAbsolutePath() : text("non installé", "not installed")));
+        menu.path("Tactical Ops (mod) : " + (tacticalOps != null ? tacticalOps.getAbsolutePath() : text("non installé", "not installed")));
+        menu.path(text("En cours : ", "Running: ") + root.getAbsolutePath());
+        menu.section(text("Ajouter ou changer des jeux", "Add or change games"));
+        menu.button(text("Télécharger ou gérer les jeux et mods…", "Download or manage games and mods…"), () ->
+                confirm(text("Quitter la partie et ouvrir la gestion des jeux ? Vous pourrez y télécharger Unreal Tournament (GOTY) ou le mod Tactical Ops, ou choisir vos propres fichiers. Les fichiers actuels seront conservés.",
+                        "Leave the match and open game management? You can download Unreal Tournament (GOTY) or the Tactical Ops mod there, or pick your own files. Current files will be preserved."), DATA));
+        menu.note(text("Chaque jeu a son propre dossier. S'ils sont tous les deux installés, le jeu à lancer est demandé à chaque démarrage.",
+                "Each game has its own folder. When both are installed, you are asked which one to start at every launch."));
     }
 
     private void defaultsSection() {

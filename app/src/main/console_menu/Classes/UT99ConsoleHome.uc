@@ -11,10 +11,10 @@ var UWindowList Entries[512];
 var float MenuLeft, Top, Width, RowHeight;
 var bool bActionThisTick;
 var float UIClock, NextActionTime;
-var localized string BackText, HintText, CampaignText, QuitText;
+var localized string BackText, HintText, CampaignText, QuitText, FilesText;
 var Font MenuFont;
 var bool bScrollDrag;
-var int LeaveRow, QuitRow;
+var int LeaveRow, QuitRow, FilesRow;
 var int BackRow;
 var localized string ResumeText, LeaveText, MainLocation, PauseLocation;
 var localized string LANMenuText, InternetMenuText, AddressMenuText;
@@ -129,6 +129,7 @@ function BuildList()
         Entries[j] = None;
     Count = 0;
     QuitRow = -1;
+    FilesRow = -1;
     M = UMenuMultiplayerMenu(Page);
     if(M != None)
     {
@@ -161,6 +162,8 @@ function BuildList()
             BackRow = Count++;
             LeaveRow = Count++;
         }
+        // "Games and files" opens the launcher game data manager (outside a match only).
+        if(!UT99ConsoleRoot(Root).IsGameplayMenu()) FilesRow = Count++;
         QuitRow = Count++;
         GameMenu = UTGameMenu(UT99ConsoleRoot(Root).MenuBar.GameItem.Menu);
         // Its items only exist once the menu has been shown.
@@ -191,6 +194,7 @@ function string Caption(int Index)
         return BackText;
     }
     if(Index == LeaveRow) return LeaveText;
+    if(Index == FilesRow) return FilesText;
     if(Index == QuitRow)
     {
         if(UTGameMenu(UT99ConsoleRoot(Root).MenuBar.GameItem.Menu).Quit != None)
@@ -342,6 +346,11 @@ function ActivateRow()
         UT99ConsoleRoot(Root).LeaveGame();
         return;
     }
+    if(Row == FilesRow)
+    {
+        GetPlayerOwner().ConsoleCommand("ANDROID_OPEN_GAME_FILES");
+        return;
+    }
     if(Row == QuitRow)
     {
         // The original Game menu's own Quit, with its confirmation.
@@ -471,5 +480,6 @@ defaultproperties
     HintText="UP/DOWN: select   ENTER / A: confirm   ESC / B: back"
     CampaignText="SINGLE PLAYER"
     QuitText="QUIT"
+    FilesText="GAMES AND FILES"
     bAcceptsFocus=True
 }
