@@ -1088,6 +1088,7 @@ public class GameActivity extends SDLActivity {
     private static native void nativeAndroidAxisV47(int axis, float value);
     private static native void nativeAndroidTouchLookV101(float x, float y);
     private static native int nativeAndroidInputResetSerialRT();
+    private static native int nativeAndroidNetModeV232();
 
     // RetroTouch Beta 4 host bridge. Keep all game-specific mappings in Java and
     // feed the same native controller/touch path already used by UT99.
@@ -1167,7 +1168,7 @@ public class GameActivity extends SDLActivity {
                                 == android.view.InputDevice.SOURCE_GAMEPAD
                                 || (sources & android.view.InputDevice.SOURCE_JOYSTICK)
                                 == android.view.InputDevice.SOURCE_JOYSTICK;
-                if (controllerClass) continue;
+                if (controllerClass && !ut99IsKeyboardNotControllerV232(device)) continue;
 
                 final boolean alphabeticKeyboard =
                         device.getKeyboardType() == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC
@@ -1299,6 +1300,7 @@ public class GameActivity extends SDLActivity {
         // Button-only pads must map both A and B. Android flags a sensor as
         // GAMEPAD as soon as it declares any single gamepad key code.
         if (!gamepad) return false;
+        if (ut99IsKeyboardNotControllerV232(device)) return false;
         if (android.os.Build.VERSION.SDK_INT < 19) return true;
         try {
             return Ut99Api19InputDevice.hasFaceButtons(device);
@@ -1506,10 +1508,11 @@ public class GameActivity extends SDLActivity {
                             == android.view.InputDevice.SOURCE_GAMEPAD
                             || (sources & android.view.InputDevice.SOURCE_JOYSTICK)
                             == android.view.InputDevice.SOURCE_JOYSTICK;
+            final boolean keyboardNotController = ut99IsKeyboardNotControllerV232(device);
             final boolean desktopKeyboardDevice = chromeOS
                     || android.os.Build.VERSION.SDK_INT < 29
                     || ut99IsExternalInputDeviceV211(device);
-            return !controllerClass && desktopKeyboardDevice
+            return (!controllerClass || keyboardNotController) && desktopKeyboardDevice
                     && device.getKeyboardType() == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC
                     && (event.getSource() & android.view.InputDevice.SOURCE_KEYBOARD)
                     == android.view.InputDevice.SOURCE_KEYBOARD;
@@ -1629,6 +1632,47 @@ public class GameActivity extends SDLActivity {
                 || keyCode == android.view.KeyEvent.KEYCODE_BUTTON_MODE;
     }
 
+    // UT99_ANDROID_V232_BT_KEYBOARD:
+    // Many Bluetooth keyboards declare consumer/media HID usages that Android
+    // maps to D-pad and gamepad key codes, so the whole keyboard is reported as
+    // KEYBOARD|DPAD|GAMEPAD. The gamepad path then swallowed every letter, ESC
+    // and Enter in the intro and in game. Wired keyboards are usually plain
+    // KEYBOARD, which is why they worked. A real controller has stick or hat
+    // axes; an alphabetic keyboard without them stays on the keyboard path.
+    private static boolean ut99IsKeyboardNotControllerV232(android.view.InputDevice device) {
+        if (device == null) return false;
+        try {
+            if (device.getKeyboardType() != android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC) return false;
+            if ((device.getSources() & android.view.InputDevice.SOURCE_KEYBOARD)
+                    != android.view.InputDevice.SOURCE_KEYBOARD) return false;
+            return device.getMotionRange(android.view.MotionEvent.AXIS_X,
+                    android.view.InputDevice.SOURCE_JOYSTICK) == null
+                    && device.getMotionRange(android.view.MotionEvent.AXIS_HAT_X,
+                    android.view.InputDevice.SOURCE_JOYSTICK) == null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean ut99IsDpadKeyCodeV232(int keyCode) {
+        return keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
+                || keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                || keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                || keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                || keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER;
+    }
+
+    private final java.util.HashSet<Integer> ut99V232KeyboardLogged = new java.util.HashSet<Integer>();
+
+    private void ut99LogKeyboardWithGamepadSourceV232(android.view.KeyEvent event) {
+        android.view.InputDevice device = event.getDevice();
+        if (device == null || !ut99V232KeyboardLogged.add(device.getId())) return;
+        Log.i(TAG, "UT99_ANDROID_V232_BT_KEYBOARD keyboard with gamepad sources kept as keyboard name="
+                + device.getName() + " id=" + device.getId()
+                + " sources=0x" + Integer.toHexString(device.getSources())
+                + " eventSource=0x" + Integer.toHexString(event.getSource()));
+    }
+
     // UT99_ANDROID_PERF_A_INPUT_TRACE:
     // Per-key/per-axis logcat lines build strings on every input event (Dalvik
     // GC churn on OUYA). Set to true only while debugging input routing.
@@ -1671,6 +1715,28 @@ public class GameActivity extends SDLActivity {
         final int action = event.getAction();
         final int keyCode = event.getKeyCode();
         final boolean physicalKeyboard = isPhysicalKeyboardEventV210(event);
+        // UT99_ANDROID_V232_BT_KEYBOARD: see ut99IsKeyboardNotControllerV232().
+        final boolean keyboardKey = !android.view.KeyEvent.isGamepadButton(keyCode)
+                && ut99IsKeyboardNotControllerV232(event.getDevice());
+        if (keyboardKey && isAndroidGamepadSourceV47(event)) {
+            ut99LogKeyboardWithGamepadSourceV232(event);
+            if (ut99RetroTouchBridge != null) {
+                ut99RetroTouchBridge.onHardwareDesktopInput();
+            }
+            // SDL would hand arrow/center keys of a device with D-pad sources to
+            // its joystick code instead of the keyboard. Send them as keys.
+            if (ut99IsDpadKeyCodeV232(keyCode)
+                    && (action == android.view.KeyEvent.ACTION_DOWN
+                    || action == android.view.KeyEvent.ACTION_UP)) {
+                if (action == android.view.KeyEvent.ACTION_DOWN) {
+                    SDLActivity.onNativeKeyDown(keyCode);
+                } else {
+                    SDLActivity.onNativeKeyUp(keyCode);
+                }
+                return true;
+            }
+            return super.dispatchKeyEvent(event);
+        }
         boolean textDeleteKey = !physicalKeyboard
                 && (keyCode == android.view.KeyEvent.KEYCODE_DEL
                 || keyCode == android.view.KeyEvent.KEYCODE_FORWARD_DEL);
@@ -1997,6 +2063,7 @@ public class GameActivity extends SDLActivity {
         } catch (Throwable t) {
             Log.w(TAG, "RetroTouch pause cleanup failed", t);
         }
+        ut99V232StopLanWatch();
 
         if (isAutomotiveDevice()) {
             try {
@@ -2052,6 +2119,114 @@ public class GameActivity extends SDLActivity {
         nativeAimAssistInput(false, 0, 0);
         ut99V52ScheduleImmersive(); // v52 onResume
         ut99V76HideImeUnlessRequested();
+        ut99V232StartLanWatch();
+    }
+
+    // UT99_ANDROID_V232_LAN_IP:
+    // While this device hosts or joins a network game, keep Wi-Fi out of power
+    // save (it otherwise adds 100-300 ms latency spikes) and show the host its
+    // LAN address for "Open Location" on the other device.
+    private static final long UT99_V232_LAN_POLL_MS = 1000L;
+    private android.os.Handler ut99V232LanHandler;
+    private android.net.wifi.WifiManager.WifiLock ut99V232WifiLock;
+    private int ut99V232LastNetMode = -1;
+    private final Runnable ut99V232LanPoll = new Runnable() {
+        @Override
+        public void run() {
+            ut99V232PollNetMode();
+            if (ut99V232LanHandler != null) {
+                ut99V232LanHandler.postDelayed(this, UT99_V232_LAN_POLL_MS);
+            }
+        }
+    };
+
+    private void ut99V232StartLanWatch() {
+        if (ut99V232LanHandler == null) {
+            ut99V232LanHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        }
+        ut99V232LanHandler.removeCallbacks(ut99V232LanPoll);
+        ut99V232LanHandler.postDelayed(ut99V232LanPoll, UT99_V232_LAN_POLL_MS);
+    }
+
+    private void ut99V232StopLanWatch() {
+        if (ut99V232LanHandler != null) {
+            ut99V232LanHandler.removeCallbacks(ut99V232LanPoll);
+        }
+        ut99V232SetWifiLock(false);
+        ut99V232LastNetMode = -1;
+    }
+
+    private void ut99V232PollNetMode() {
+        final int netMode;
+        try {
+            netMode = nativeAndroidNetModeV232();
+        } catch (Throwable t) {
+            return;
+        }
+        if (netMode == ut99V232LastNetMode) return;
+        ut99V232LastNetMode = netMode;
+
+        // ELevelNetMode: 2 = listen server, 3 = client.
+        final boolean networked = netMode == 2 || netMode == 3;
+        ut99V232SetWifiLock(networked);
+        final String addresses = ut99V232LanAddresses();
+        Log.i(TAG, "UT99_ANDROID_V232_LAN_IP netMode=" + netMode
+                + " wifiLock=" + networked + " lan=" + addresses);
+        if (netMode == 2) {
+            Toast.makeText(this, addresses.length() > 0
+                    ? "LAN server running. On the other device use Open Location: " + addresses
+                    : "LAN server running, but this device has no Wi-Fi address.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void ut99V232SetWifiLock(boolean held) {
+        try {
+            if (held) {
+                if (ut99V232WifiLock == null) {
+                    android.net.wifi.WifiManager wifi = (android.net.wifi.WifiManager)
+                            getApplicationContext().getSystemService(android.content.Context.WIFI_SERVICE);
+                    if (wifi == null) return;
+                    ut99V232WifiLock = wifi.createWifiLock(android.os.Build.VERSION.SDK_INT >= 29
+                            ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                            : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "UT99:LanGame");
+                    ut99V232WifiLock.setReferenceCounted(false);
+                }
+                if (!ut99V232WifiLock.isHeld()) ut99V232WifiLock.acquire();
+            } else if (ut99V232WifiLock != null && ut99V232WifiLock.isHeld()) {
+                ut99V232WifiLock.release();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "UT99_ANDROID_V232_LAN_IP wifi lock failed", t);
+        }
+    }
+
+    private static String ut99V232LanAddresses() {
+        StringBuilder sb = new StringBuilder();
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> ifs = java.net.NetworkInterface.getNetworkInterfaces();
+            while (ifs != null && ifs.hasMoreElements()) {
+                java.net.NetworkInterface nif = ifs.nextElement();
+                String name = String.valueOf(nif.getName()).toLowerCase(java.util.Locale.US);
+                // Mobile data interfaces carry carrier-private 10.x addresses nobody on the LAN can reach.
+                if (!nif.isUp() || nif.isLoopback() || name.startsWith("rmnet") || name.startsWith("ccmni")
+                        || name.startsWith("pdp") || name.startsWith("clat") || name.startsWith("v4-")) {
+                    continue;
+                }
+                java.util.Enumeration<java.net.InetAddress> addrs = nif.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    java.net.InetAddress addr = addrs.nextElement();
+                    if (addr instanceof java.net.Inet4Address && addr.isSiteLocalAddress()) {
+                        if (sb.length() > 0) sb.append(", ");
+                        sb.append(addr.getHostAddress());
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // No address shown; the game itself is unaffected.
+        }
+        return sb.toString();
     }
 
 
@@ -2354,7 +2529,7 @@ public class GameActivity extends SDLActivity {
             ut99V91MigrateLegacyTouchOverlayForRetroTouch();
             ut99RetroTouchBridge = new Ut99RetroTouchBridge(this);
             ut99RetroTouchBridge.attach();
-            Log.i(TAG, "RetroTouch 1.0.0-beta.9 installed over SDL gameplay view");
+            Log.i(TAG, "RetroTouch 1.0.0-beta.12 installed over SDL gameplay view");
         } catch (Throwable t) {
             Log.e(TAG, "RetroTouch Beta 4 install failed", t);
         }
