@@ -2,6 +2,10 @@
 // instead of the bevelled desktop controls of the gold look.
 class UT99ConsoleLookAndFeel extends UMenuGoldLookAndFeel;
 
+// 256-step ramp (gold to black, squared falloff), stretched and filtered by the GPU
+// so the selection glow has no visible steps.
+#exec TEXTURE IMPORT NAME=UT99Glow FILE=Textures\UT99Glow.pcx FLAGS=0 MIPS=OFF
+
 // ---- Shared drawing helpers for the console menu. ----
 // The port renders style 4 (modulated) unreliably, so panels are opaque and
 // light is added with style 3 (translucent). Strips never overlap: additive
@@ -77,7 +81,12 @@ function RowCard(UWindowWindow W, Canvas C, float X, float Y, float PW, float PH
     Glow(W, C, X-4, Y-4, PW+8, PH+8, 255, 150, 50, 0.07*Pulse);
     Glow(W, C, X-2, Y-2, PW+4, PH+4, 255, 150, 50, 0.10*Pulse);
     Solid(W, C, X, Y, PW, PH, 58, 11, 16);
-    FadeHQ(W, C, X, Y, PW*0.60, PH, 255, 150, 45, 0.62*Pulse);
+    C.Style = 3;
+    C.bNoSmooth = False;
+    C.DrawColor.R = int(255*0.70*Pulse); C.DrawColor.G = int(255*0.70*Pulse); C.DrawColor.B = int(255*0.70*Pulse);
+    W.DrawStretchedTextureSegment(C, X, Y, PW*0.60, PH, 1, 0, 250, 16, Texture'UT99Glow');
+    C.bNoSmooth = True;
+    C.Style = 1;
     Glow(W, C, X, Y, PW, 1, 255, 220, 140, 0.55);
     Glow(W, C, X, Y+PH-1, PW, 1, 230, 174, 66, 0.35);
     Solid(W, C, X, Y, 5, PH, 255, 209, 106);

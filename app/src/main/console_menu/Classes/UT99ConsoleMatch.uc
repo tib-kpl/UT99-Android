@@ -410,7 +410,7 @@ function Paint(Canvas C, float X, float Y)
         W = WinHeight*0.22;
         C.Style = 2;
         C.DrawColor.R = 255; C.DrawColor.G = 255; C.DrawColor.B = 255;
-        DrawStretchedTexture(C, (WinWidth-W)*0.5, WinHeight*0.01, W, W*0.5, Texture'UT99Logo');
+        DrawLogo(C, (WinWidth-W)*0.5, WinHeight*0.01, W, W*0.5);
         C.Style = 1;
         DrawLocation(C, WinHeight*0.13);
         C.Font = Root.Fonts[F_Normal];
@@ -454,7 +454,7 @@ function PaintMapPicker(Canvas C)
     LogoW = WinHeight*0.46;
     C.Style = 2;
     C.DrawColor.R = 255; C.DrawColor.G = 255; C.DrawColor.B = 255;
-    DrawStretchedTexture(C, (WinWidth-LogoW)*0.5, -WinHeight*0.015, LogoW, LogoW*0.5, Texture'UT99Logo');
+    DrawLogo(C, (WinWidth-LogoW)*0.5, -WinHeight*0.015, LogoW, LogoW*0.5);
     C.Style = 1;
     DrawLocation(C, WinHeight*0.20);
     C.Font = MenuFont;
@@ -462,6 +462,7 @@ function PaintMapPicker(Canvas C)
     {
         YPos = Top+(i-FirstRow)*RowHeight;
         UT99ConsoleLookAndFeel(LookAndFeel).RowCard(Self, C, MenuLeft, YPos, Width, RowHeight-6, i == Row, UIClock);
+        if(i == Row) DrawCursor(C, MenuLeft, YPos, RowHeight-6);
         C.Style = 1;
         C.DrawColor.R = 225; C.DrawColor.G = 220; C.DrawColor.B = 205;
         if(i == Row) { C.DrawColor.R = 255; C.DrawColor.G = 226; C.DrawColor.B = 150; }

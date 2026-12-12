@@ -11,7 +11,7 @@ LeaveText=QUITTER LA PARTIE
 MainLocation=MENU PRINCIPAL
 PauseLocation=EN JEU
 HintText=HAUT/BAS : choisir   ENTREE / A : valider   ECHAP / B : retour
-CampaignText=TOURNOI / PARTIES
+CampaignText=Solo
 
 [UT99ConsoleMatch]
 MapSettingHint="GAUCHE/DROITE : carte   ENTREE / A : liste   ECHAP / B : retour"

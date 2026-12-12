@@ -469,7 +469,7 @@ function PaintServerList(Canvas C)
     local float Y, W, H;
     local UBrowserServerList S;
     C.DrawColor.R = 255; C.DrawColor.G = 255; C.DrawColor.B = 255;
-    DrawStretchedTexture(C, WinWidth*0.40, WinHeight*0.005, WinWidth*0.20, WinHeight*0.18, Texture'UT99Logo');
+    DrawLogo(C, WinWidth*0.40, WinHeight*0.005, WinWidth*0.20, WinHeight*0.18);
     C.Font = Root.Fonts[F_Bold]; C.DrawColor.R = 255; C.DrawColor.G = 205; C.DrawColor.B = 100;
     TextSize(C, GetLocation(), W, H); ClipText(C, (WinWidth-W)*0.5, WinHeight*0.20, GetLocation());
     DrawTableText(C, MenuLeft+10, WinHeight*0.26, Width*0.50, CurrentServers.Grid.ServerName);

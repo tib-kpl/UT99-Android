@@ -2,6 +2,7 @@
 class UT99ConsoleHome extends UWindowWindow;
 
 #exec TEXTURE IMPORT NAME=UT99Logo FILE=Textures\UT99Logo.pcx FLAGS=2 MIPS=OFF
+#exec TEXTURE IMPORT NAME=UT99Cursor FILE=Textures\UT99Cursor.pcx FLAGS=2 MIPS=OFF
 
 var UWindowPulldownMenu Page;
 var UWindowPulldownMenu History[16];
@@ -35,6 +36,34 @@ function string GetLocation()
         if(History[i] != None) S = S$" / "$PageName(History[i]);
     if(Page != None) S = S$" / "$PageName(Page);
     return S;
+}
+
+function DrawLogo(Canvas C, float X, float Y, float LW, float LH)
+{
+    C.Style = 2;
+    C.DrawColor.R = 255; C.DrawColor.G = 255; C.DrawColor.B = 255;
+    DrawStretchedTexture(C, X, Y, LW, LH, Texture'UT99Logo');
+}
+
+// The selection marker: the Unreal "U" turning about its vertical axis in front
+// of the highlighted row (like the spinning Q of the Quake II menu). The width
+// follows |cos| of the angle and the back face is darker.
+function DrawCursor(Canvas C, float RowX, float RowY, float RowH)
+{
+    local float Size, Angle, Scale, Shade;
+    Size = RowH*1.5;
+    Angle = UIClock*4.2;
+    Scale = Cos(Angle);
+    Shade = 1.0;
+    if(Scale < 0.0) { Scale = -Scale; Shade = 0.70; }
+    Scale = FMax(Scale, 0.06);
+    C.Style = 2;
+    C.bNoSmooth = False;
+    C.DrawColor.R = int(255*Shade); C.DrawColor.G = int(255*Shade); C.DrawColor.B = int(255*Shade);
+    DrawStretchedTexture(C, RowX-Size-6+Size*(1.0-Scale)*0.5, RowY+(RowH-Size)*0.5, Size*Scale, Size, Texture'UT99Cursor');
+    C.bNoSmooth = True;
+    C.DrawColor.R = 255; C.DrawColor.G = 255; C.DrawColor.B = 255;
+    C.Style = 1;
 }
 
 function DrawLocation(Canvas C, float Y)
@@ -166,7 +195,7 @@ function Paint(Canvas C, float X, float Y)
     LogoX = (WinWidth-LogoW)*0.5;
     C.Style = 2;
     C.DrawColor.R = 255; C.DrawColor.G = 255; C.DrawColor.B = 255;
-    DrawStretchedTexture(C, LogoX, WinHeight*0.02, LogoW, LogoW*0.5, Texture'UT99Logo');
+    DrawLogo(C, LogoX, WinHeight*0.02, LogoW, LogoW*0.5);
     C.Style = 1;
     C.bNoSmooth = True;
     DrawLocation(C, WinHeight*0.35);
@@ -177,6 +206,7 @@ function Paint(Canvas C, float X, float Y)
     {
         YPos = Top+(i-FirstRow)*RowHeight;
         UT99ConsoleLookAndFeel(LookAndFeel).RowCard(Self, C, MenuLeft, YPos, Width, RowHeight-6, i == Row, UIClock);
+        if(i == Row) DrawCursor(C, MenuLeft, YPos, RowHeight-6);
         C.Style = 1;
         C.DrawColor.R = 225; C.DrawColor.G = 220; C.DrawColor.B = 205;
         if(Page != None && Entries[i] != None && UWindowPulldownMenuItem(Entries[i]).bDisabled)
@@ -393,6 +423,6 @@ defaultproperties
     MainLocation="MAIN MENU"
     PauseLocation="IN GAME"
     HintText="UP/DOWN: select   ENTER / A: confirm   ESC / B: back"
-    CampaignText="TOURNAMENT / GAME"
+    CampaignText="SINGLE PLAYER"
     bAcceptsFocus=True
 }
