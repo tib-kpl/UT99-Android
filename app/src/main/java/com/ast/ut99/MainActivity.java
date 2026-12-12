@@ -186,7 +186,18 @@ public class MainActivity extends Activity {
         UT99Paths.normalizeInstalledDataRoot(selectedRoot);
 
         if (getIntent().getBooleanExtra("manage_game_data", false)) {
+            final String action = getIntent().getStringExtra("manage_action");
+            getIntent().removeExtra("manage_action");
+            if (action != null && action.startsWith("switch:")) {
+                getIntent().removeExtra("manage_game_data");
+                File target = new File(action.substring(7));
+                if (UT99Paths.hasLaunchableGameData(target)) { launchGame(target); return; }
+            }
             showMissingDataScreen();
+            // A button of the in-game Files page asked for one specific action.
+            if ("goty".equals(action)) chooseGotyLanguage();
+            else if ("to".equals(action)) chooseTacticalOpsVolume();
+            else if ("folder".equals(action)) openFolderPicker();
             return;
         }
 

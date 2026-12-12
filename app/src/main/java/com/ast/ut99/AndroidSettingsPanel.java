@@ -81,18 +81,45 @@ final class AndroidSettingsPanel extends ContextWrapper {
         defaultsSection();
     }
 
+    /** What the game data manager should do first ("goty", "to", "folder" or "switch:<path>"). */
+    private static String pendingAction;
+    static String takeAction() { String a = pendingAction; pendingAction = null; return a; }
+
     private void data() {
         File base = UT99Paths.baseGameRoot(this), tacticalOps = UT99Paths.tacticalOpsRoot(this);
         menu.section(text("Jeux installés", "Installed games"));
         menu.path("Unreal Tournament : " + (base != null ? base.getAbsolutePath() : text("non installé", "not installed")));
         menu.path("Tactical Ops (mod) : " + (tacticalOps != null ? tacticalOps.getAbsolutePath() : text("non installé", "not installed")));
         menu.path(text("En cours : ", "Running: ") + root.getAbsolutePath());
-        menu.section(text("Ajouter ou changer des jeux", "Add or change games"));
-        menu.button(text("Télécharger ou gérer les jeux et mods…", "Download or manage games and mods…"), () ->
-                confirm(text("Quitter la partie et ouvrir la gestion des jeux ? Vous pourrez y télécharger Unreal Tournament (GOTY) ou le mod Tactical Ops, ou choisir vos propres fichiers. Les fichiers actuels seront conservés.",
-                        "Leave the match and open game management? You can download Unreal Tournament (GOTY) or the Tactical Ops mod there, or pick your own files. Current files will be preserved."), DATA));
-        menu.note(text("Chaque jeu a son propre dossier. S'ils sont tous les deux installés, le jeu à lancer est demandé à chaque démarrage.",
-                "Each game has its own folder. When both are installed, you are asked which one to start at every launch."));
+        menu.section(text("Actions", "Actions"));
+        final boolean runningTO = UT99Paths.isTacticalOpsRoot(root);
+        if (base != null && tacticalOps != null) {
+            final File other = runningTO ? base : tacticalOps;
+            menu.button(runningTO ? text("Passer à Unreal Tournament et relancer…", "Switch to Unreal Tournament and restart…")
+                            : text("Passer à Tactical Ops et relancer…", "Switch to Tactical Ops and restart…"),
+                    () -> action(text("Quitter la partie et relancer avec l'autre jeu ?", "Leave the match and restart with the other game?"),
+                            "switch:" + other.getAbsolutePath()));
+        }
+        if (base == null)
+            menu.button(text("Télécharger Unreal Tournament (GOTY)…", "Download Unreal Tournament (GOTY)…"), () ->
+                    action(text("Quitter la partie pour télécharger Unreal Tournament ?", "Leave the match to download Unreal Tournament?"), "goty"));
+        if (tacticalOps == null)
+            menu.button(text("Télécharger Tactical Ops (mod, ~750 Mo)…", "Download Tactical Ops (mod, ~750 MB)…"), () ->
+                    action(text("Quitter la partie pour télécharger Tactical Ops ?", "Leave the match to download Tactical Ops?"), "to"));
+        menu.button(text("Choisir mon dossier de jeu…", "Choose my game folder…"), () ->
+                action(text("Quitter la partie pour choisir un dossier ?", "Leave the match to choose a folder?"), "folder"));
+        menu.button(text("Gérer tous les fichiers…", "Manage all game files…"), () ->
+                confirm(text("Quitter la partie et ouvrir la gestion des jeux ? Les fichiers actuels seront conservés.",
+                        "Leave the match and open game management? Current files will be preserved."), DATA));
+        menu.note(text("Chaque jeu a son propre dossier. L'appli relance le dernier jeu joué ; changez de jeu ici.",
+                "Each game has its own folder. The app starts the last game you played; switch games here."));
+    }
+
+    private void action(String message, String what) {
+        menu.confirm(message, text("Continuer", "Continue"), () -> {
+            pendingAction = what;
+            setResult(DATA); finish();
+        });
     }
 
     private void defaultsSection() {

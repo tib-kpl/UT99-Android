@@ -1507,6 +1507,7 @@ public class GameActivity extends SDLActivity {
             android.content.Intent launcher = new android.content.Intent(this, MainActivity.class);
             launcher.putExtra("wait_for_game_pid", android.os.Process.myPid());
             launcher.putExtra("manage_game_data", result == AndroidSettingsPanel.DATA);
+            if (result == AndroidSettingsPanel.DATA) launcher.putExtra("manage_action", AndroidSettingsPanel.takeAction());
             startActivity(launcher);
             finish();
         }
