@@ -461,24 +461,19 @@ function PaintMapPicker(Canvas C)
     for(i = FirstRow; i < Min(Count, FirstRow+VisibleRows); i++)
     {
         YPos = Top+(i-FirstRow)*RowHeight;
-        if(i == Row)
-        {
-            C.DrawColor.R = 90; C.DrawColor.G = 15; C.DrawColor.B = 20;
-            DrawStretchedTexture(C, MenuLeft, YPos, Width, RowHeight-2, Texture'UWindow.WhiteTexture');
-            C.DrawColor.R = 230; C.DrawColor.G = 174; C.DrawColor.B = 66;
-            DrawStretchedTexture(C, MenuLeft, YPos, Width, 1, Texture'UWindow.WhiteTexture');
-        }
+        UT99ConsoleLookAndFeel(LookAndFeel).RowCard(Self, C, MenuLeft, YPos, Width, RowHeight-6, i == Row, UIClock);
+        C.Style = 1;
         C.DrawColor.R = 225; C.DrawColor.G = 220; C.DrawColor.B = 205;
-        if(i == Row) { C.DrawColor.R = 255; C.DrawColor.G = 208; C.DrawColor.B = 100; }
+        if(i == Row) { C.DrawColor.R = 255; C.DrawColor.G = 226; C.DrawColor.B = 150; }
         S = Caption(i);
         FitRowFont(C, S, Width-20);
         TextSize(C, S, TextW, TextH);
-        ClipText(C, MenuLeft+12, YPos+(RowHeight-TextH)*0.5, S);
+        ClipText(C, MenuLeft+20+TextShift(i), YPos+(RowHeight-6-TextH)*0.5, S);
     }
     PictureSize = FMin(WinWidth*0.40, WinHeight*PreviewHeight);
     PictureX = WinWidth*0.74-PictureSize*0.5;
-    C.DrawColor.R = 230; C.DrawColor.G = 174; C.DrawColor.B = 66;
-    DrawStretchedTexture(C, PictureX-2, WinHeight*0.28-2, PictureSize+4, PictureSize+4, Texture'UWindow.WhiteTexture');
+    UT99ConsoleLookAndFeel(LookAndFeel).Glow(Self, C, PictureX-10, WinHeight*0.28-10, PictureSize+20, PictureSize+20, 230, 150, 50, 0.10);
+    UT99ConsoleLookAndFeel(LookAndFeel).Solid(Self, C, PictureX-2, WinHeight*0.28-2, PictureSize+4, PictureSize+4, 230, 174, 66);
     C.DrawColor.R = 255; C.DrawColor.G = 255; C.DrawColor.B = 255;
     if(PickerPicture != None)
     {
@@ -504,9 +499,8 @@ function PaintMapPicker(Canvas C)
     if(Picker != None) S = MapPickerHint;
     else if(IsMapRow()) S = MapSettingHint;
     else S = HintText;
-    TextSize(C, S, TextW, TextH);
-    ClipText(C, (WinWidth-TextW)*0.5, WinHeight*0.94, S);
     DrawScrollIndicator(C);
+    PaintFooter(C, S);
 }
 
 function LMouseDown(float X, float Y)

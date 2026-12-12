@@ -39,16 +39,24 @@ function string GetLocation()
 
 function DrawLocation(Canvas C, float Y)
 {
-    local float W, H;
+    local float W, H, RuleW;
     local string S;
     S = GetLocation();
     C.Font = Root.Fonts[F_Bold];
-    C.DrawColor.R = 230; C.DrawColor.G = 174; C.DrawColor.B = 66;
     TextSize(C, S, W, H);
     if(W > WinWidth-16)
     {
         C.Font = Root.Fonts[F_Normal]; TextSize(C, S, W, H);
     }
+    // Fading gold rules either side of the breadcrumb.
+    RuleW = FMax(0, FMin(WinWidth*0.20, (WinWidth-W)*0.5-24));
+    if(RuleW > 8)
+    {
+        UT99ConsoleLookAndFeel(LookAndFeel).FadeH(Self, C, (WinWidth-W)*0.5-12-RuleW, Y+H*0.5, RuleW, 1, 230, 174, 66, 0.0, 0.8);
+        UT99ConsoleLookAndFeel(LookAndFeel).FadeH(Self, C, (WinWidth+W)*0.5+12, Y+H*0.5, RuleW, 1, 230, 174, 66, 0.8, 0.0);
+    }
+    C.Style = 1;
+    C.DrawColor.R = 235; C.DrawColor.G = 180; C.DrawColor.B = 72;
     ClipText(C, FMax(8, (WinWidth-W)*0.5), Y, S);
 }
 
@@ -108,9 +116,9 @@ function BeforePaint(Canvas C, float X, float Y)
 {
     Width = FMin(WinWidth*0.70, WinHeight*1.20);
     MenuLeft = (WinWidth-Width)*0.5;
-    Top = WinHeight*0.39;
+    Top = WinHeight*0.41;
     RowHeight = FClamp(WinHeight*0.075, 24, 44);
-    VisibleRows = Max(1, int((WinHeight*0.48)/RowHeight));
+    VisibleRows = Max(1, int((WinHeight*0.47)/RowHeight));
     if(Row < FirstRow) FirstRow = Row;
     if(Row >= FirstRow+VisibleRows) FirstRow = Row-VisibleRows+1;
 }
@@ -152,6 +160,7 @@ function Paint(Canvas C, float X, float Y)
     local int i;
     local float YPos, TextW, TextH, LogoW, LogoX;
     local string S;
+    local bool bSub;
     LogoW = FMin(WinWidth*0.70, WinHeight*0.82);
     LogoX = (WinWidth-LogoW)*0.5;
     C.Style = 2;
@@ -162,33 +171,56 @@ function Paint(Canvas C, float X, float Y)
     DrawLocation(C, WinHeight*0.35);
     C.Font = MenuFont;
     if(C.Font == None) C.Font = Root.Fonts[F_LargeBold];
+    PaintShell(C);
     for(i = FirstRow; i < Min(Count, FirstRow+VisibleRows); i++)
     {
         YPos = Top+(i-FirstRow)*RowHeight;
-        if(i == Row)
-        {
-            C.DrawColor.R = 90; C.DrawColor.G = 15; C.DrawColor.B = 20;
-            DrawStretchedTexture(C, MenuLeft, YPos, Width, RowHeight-2, Texture'UWindow.WhiteTexture');
-            C.DrawColor.R = 230; C.DrawColor.G = 174; C.DrawColor.B = 66;
-            DrawStretchedTexture(C, MenuLeft, YPos, Width, 1, Texture'UWindow.WhiteTexture');
-            DrawStretchedTexture(C, MenuLeft, YPos+RowHeight-3, Width, 1, Texture'UWindow.WhiteTexture');
-        }
+        UT99ConsoleLookAndFeel(LookAndFeel).RowCard(Self, C, MenuLeft, YPos, Width, RowHeight-6, i == Row, UIClock);
+        C.Style = 1;
         C.DrawColor.R = 225; C.DrawColor.G = 220; C.DrawColor.B = 205;
         if(Page != None && Entries[i] != None && UWindowPulldownMenuItem(Entries[i]).bDisabled)
         { C.DrawColor.R = 105; C.DrawColor.G = 105; C.DrawColor.B = 105; }
         if(i == Row)
-        { C.DrawColor.R = 255; C.DrawColor.G = 208; C.DrawColor.B = 100; }
+        { C.DrawColor.R = 255; C.DrawColor.G = 226; C.DrawColor.B = 150; }
         S = Caption(i);
-        FitRowFont(C, S, Width-20);
+        bSub = Right(S, 3) == "  >";
+        if(bSub) S = Left(S, Len(S)-3);
+        FitRowFont(C, S, Width-80);
         TextSize(C, S, TextW, TextH);
-        ClipText(C, MenuLeft+(Width-TextW)*0.5, YPos+(RowHeight-TextH)*0.5, S);
+        ClipText(C, MenuLeft+26+TextShift(i), YPos+(RowHeight-6-TextH)*0.5, S);
+        if(bSub)
+        {
+            C.Font = Root.Fonts[F_LargeBold];
+            TextSize(C, ">", TextW, TextH);
+            ClipText(C, MenuLeft+Width-TextW-22, YPos+(RowHeight-6-TextH)*0.5, ">");
+        }
     }
-    C.DrawColor.R = 230; C.DrawColor.G = 174; C.DrawColor.B = 66;
     DrawScrollIndicator(C);
+    PaintFooter(C, HintText);
+}
+
+// Soft vignette at the top and bottom so the logo and hints stay readable.
+function float TextShift(int Index)
+{
+    if(Index == Row) return 4;
+    return 0;
+}
+
+function PaintShell(Canvas C)
+{
+}
+
+function PaintFooter(Canvas C, string S)
+{
+    local float TextW, TextH, BarY;
+    BarY = int(WinHeight*0.925);
+    UT99ConsoleLookAndFeel(LookAndFeel).Solid(Self, C, 0, BarY, WinWidth, WinHeight-BarY, 11, 9, 10);
+    UT99ConsoleLookAndFeel(LookAndFeel).Rule(Self, C, WinWidth*0.10, BarY, WinWidth*0.80, 0.55);
+    C.Style = 1;
     C.Font = Root.Fonts[F_Normal];
-    C.DrawColor.R = 160; C.DrawColor.G = 160; C.DrawColor.B = 165;
-    TextSize(C, HintText, TextW, TextH);
-    ClipText(C, (WinWidth-TextW)*0.5, WinHeight*0.94, HintText);
+    C.DrawColor.R = 200; C.DrawColor.G = 196; C.DrawColor.B = 186;
+    TextSize(C, S, TextW, TextH);
+    ClipText(C, (WinWidth-TextW)*0.5, BarY+(WinHeight-BarY-TextH)*0.5-WinHeight*0.012, S);
 }
 
 function FitRowFont(Canvas C, string S, float AvailableWidth)
@@ -208,16 +240,12 @@ function DrawScrollIndicator(Canvas C)
 {
     local float TrackH, ThumbH, ThumbY, TrackX;
     if(Count <= VisibleRows) return;
-    TrackX = MenuLeft+Width+12;
-    TrackH = VisibleRows*RowHeight-2;
-    ThumbH = FMax(18, TrackH*VisibleRows/Count);
+    TrackX = MenuLeft+Width+14;
+    TrackH = VisibleRows*RowHeight-6;
+    ThumbH = FMax(24, TrackH*VisibleRows/Count);
     ThumbY = Top+(TrackH-ThumbH)*FirstRow/Max(1, Count-VisibleRows);
-    C.DrawColor.R = 38; C.DrawColor.G = 27; C.DrawColor.B = 29;
-    DrawStretchedTexture(C, TrackX, Top, 6, TrackH, Texture'UWindow.WhiteTexture');
-    C.DrawColor.R = 190; C.DrawColor.G = 130; C.DrawColor.B = 48;
-    DrawStretchedTexture(C, TrackX, ThumbY, 6, ThumbH, Texture'UWindow.WhiteTexture');
-    C.DrawColor.R = 255; C.DrawColor.G = 209; C.DrawColor.B = 106;
-    DrawStretchedTexture(C, TrackX+1, ThumbY+2, 2, ThumbH-4, Texture'UWindow.WhiteTexture');
+    UT99ConsoleLookAndFeel(LookAndFeel).Solid(Self, C, TrackX, Top, 4, TrackH, 34, 26, 27);
+    UT99ConsoleLookAndFeel(LookAndFeel).Solid(Self, C, TrackX, ThumbY, 4, ThumbH, 230, 174, 66);
 }
 
 function OpenPage(UWindowPulldownMenu NextPage)

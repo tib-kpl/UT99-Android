@@ -410,10 +410,8 @@ function Paint(Canvas C, float X, float Y)
         Background = MatchScreen.MatchClient.ScreenshotWindow.Screenshot;
     if(Background != None)
     {
-        C.DrawColor.R = 105; C.DrawColor.G = 90; C.DrawColor.B = 90;
         CropHeight = Background.USize*WinHeight/WinWidth;
-        DrawStretchedTextureSegment(C, 0, 0, WinWidth, WinHeight, 0,
-            (Background.VSize-CropHeight)*0.5, Background.USize, CropHeight, Background);
+        PaintTintedBackdrop(C, Background, CropHeight);
         C.DrawColor.R = 255; C.DrawColor.G = 255; C.DrawColor.B = 255;
         return;
     }
@@ -427,6 +425,31 @@ function Paint(Canvas C, float X, float Y)
     C.DrawColor.R = 255;
     C.DrawColor.G = 255;
     C.DrawColor.B = 255;
+}
+
+// The backdrop is drawn in horizontal bands tinted darker towards the top and
+// bottom (a vignette), so the logo and footer stay readable on any map shot.
+function PaintTintedBackdrop(Canvas C, Texture Background, float CropHeight)
+{
+    local int i, Bands, Y0, Y1;
+    local float T, Edge, Level;
+    local float SrcTop;
+    Bands = 24;
+    SrcTop = (Background.VSize-CropHeight)*0.5;
+    C.Style = 1;
+    for(i = 0; i < Bands; i++)
+    {
+        T = (i+0.5)/Bands;
+        Edge = FMin(T, 1.0-T)*2.0;      // 0 at the edges, 1 in the middle
+        Level = 0.34+0.36*FMin(1.0, Edge*1.6);
+        C.DrawColor.R = int(255*Level*1.00);
+        C.DrawColor.G = int(255*Level*0.92);
+        C.DrawColor.B = int(255*Level*0.90);
+        Y0 = int(WinHeight*i/Bands);
+        Y1 = int(WinHeight*(i+1)/Bands);
+        DrawStretchedTextureSegment(C, 0, Y0, WinWidth, Y1-Y0, 0,
+            SrcTop+CropHeight*i/Bands, Background.USize, CropHeight/Bands, Background);
+    }
 }
 
 function CloseActiveWindow()

@@ -2,6 +2,66 @@
 // instead of the bevelled desktop controls of the gold look.
 class UT99ConsoleLookAndFeel extends UMenuGoldLookAndFeel;
 
+// ---- Shared drawing helpers for the console menu. ----
+// The port renders style 4 (modulated) unreliably, so panels are opaque and
+// light is added with style 3 (translucent). Strips never overlap: additive
+// seams would show as lines.
+function Glow(UWindowWindow W, Canvas C, float X, float Y, float PW, float PH, int R, int G, int B, float Amount)
+{
+    C.Style = 3;
+    C.DrawColor.R = int(R*Amount); C.DrawColor.G = int(G*Amount); C.DrawColor.B = int(B*Amount);
+    W.DrawStretchedTexture(C, X, Y, PW, PH, Texture'UWindow.WhiteTexture');
+    C.Style = 1;
+}
+
+function Solid(UWindowWindow W, Canvas C, float X, float Y, float PW, float PH, int R, int G, int B)
+{
+    C.Style = 1;
+    C.DrawColor.R = R; C.DrawColor.G = G; C.DrawColor.B = B;
+    W.DrawStretchedTexture(C, X, Y, PW, PH, Texture'UWindow.WhiteTexture');
+}
+
+// Horizontal additive gradient: Amount0 at the left edge, Amount1 at the right.
+function FadeH(UWindowWindow W, Canvas C, float X, float Y, float PW, float PH, int R, int G, int B, float Amount0, float Amount1)
+{
+    local int i, X0, X1;
+    local float T;
+    for(i = 0; i < 24; i++)
+    {
+        X0 = int(X+PW*i/24.0);
+        X1 = int(X+PW*(i+1)/24.0);
+        T = (i+0.5)/24.0;
+        Glow(W, C, X0, Y, X1-X0, PH, R, G, B, Amount0+(Amount1-Amount0)*T);
+    }
+}
+
+// Thin gold rule that fades out towards both ends.
+function Rule(UWindowWindow W, Canvas C, float X, float Y, float PW, float Amount)
+{
+    FadeH(W, C, X, Y, PW*0.5, 1, 230, 174, 66, 0.0, Amount);
+    FadeH(W, C, X+PW*0.5, Y, PW*0.5, 1, 230, 174, 66, Amount, 0.0);
+}
+
+// A menu row: a faint lit strip with a hairline at rest, burgundy with a gold
+// edge and a warm sweep when selected.
+function RowCard(UWindowWindow W, Canvas C, float X, float Y, float PW, float PH, bool bSelected, float Clock)
+{
+    local float Pulse;
+    X = int(X); Y = int(Y); PW = int(PW); PH = int(PH);
+    if(!bSelected)
+    {
+        Glow(W, C, X, Y, PW, PH, 255, 235, 210, 0.07);
+        Glow(W, C, X, Y+PH-1, PW, 1, 255, 235, 210, 0.16);
+        return;
+    }
+    Pulse = 0.85+0.15*Sin(Clock*4.0);
+    Solid(W, C, X, Y, PW, PH, 84, 16, 22);
+    FadeH(W, C, X, Y, PW, PH, 235, 150, 50, 0.55*Pulse, 0.0);
+    Glow(W, C, X, Y, PW, 1, 255, 220, 140, 0.60);
+    Glow(W, C, X, Y+PH-1, PW, 1, 230, 174, 66, 0.45);
+    Solid(W, C, X, Y, 5, PH, 255, 209, 106);
+}
+
 function DrawPanel(UWindowWindow W, Canvas C, float X, float Y, float PW, float PH, bool bActive)
 {
     C.Style = 1;

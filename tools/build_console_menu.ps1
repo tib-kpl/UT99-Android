@@ -29,8 +29,9 @@ try {
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output)) { throw 'UnrealScript compilation failed.' }
 } finally { Pop-Location }
 $bytes = [IO.File]::ReadAllBytes($output)
-if ([BitConverter]::ToUInt16($bytes, 4) -ne 68) {
-    throw 'Package is not v400 (version 68). Use the matching v400 compiler.'
+$packageVersion = [BitConverter]::ToUInt16($bytes, 4)
+if ($packageVersion -ne 68 -and $packageVersion -ne 69) {
+    throw "Unexpected package version $packageVersion (expected 68 from v400 or 69 from OldUnreal 436/469 UCC)."
 }
 Copy-Item -LiteralPath $output -Destination (Join-Path $project 'app/src/main/assets/ut99_patches/System/UT99ConsoleMenu.u') -Force
 # UE1 v400 localization files use Windows-1252, not UTF-8. Keep the editable
