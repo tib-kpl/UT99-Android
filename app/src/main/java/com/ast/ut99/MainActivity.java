@@ -74,7 +74,6 @@ public class MainActivity extends Activity {
     private long launchRequestedAtMs;
     private boolean launchedLegacySafeMode;
     private boolean installingGoty;
-    private boolean gameChosenThisRun;
     private Thread gotyInstallerThread;
     private volatile boolean gotyInstallCancelled;
 
@@ -187,14 +186,8 @@ public class MainActivity extends Activity {
         }
 
         if (UT99Paths.hasLaunchableGameData(selectedRoot)) {
-            // With Tactical Ops installed next to Unreal Tournament, ask which one to start.
-            // A restart from the in-game settings keeps the game that was running.
-            File baseGame = UT99Paths.baseGameRoot(this), tacticalOps = UT99Paths.tacticalOpsRoot(this);
-            if (baseGame != null && tacticalOps != null && !gameChosenThisRun
-                    && getIntent().getIntExtra("wait_for_game_pid", 0) <= 0) {
-                chooseGameToLaunch(baseGame, tacticalOps);
-                return;
-            }
+            // The game started last is remembered (rememberDataRoot) and started again; the
+            // other installed game is chosen from the game management screen.
             UT99Paths.rememberDataRoot(this, selectedRoot);
             android.util.Log.i("UT99Installer", "data check OK root=" + selectedRoot.getAbsolutePath());
             launchGame(selectedRoot);
@@ -208,16 +201,6 @@ public class MainActivity extends Activity {
                     "Game data is partially present, but Core.u, Engine.u, Botpack.u or Maps/CityIntro.unr are missing or have incompatible letter casing.");
         }
         showMissingDataScreen();
-    }
-
-    private void chooseGameToLaunch(final File baseGame, final File tacticalOps) {
-        gameChosenThisRun = true;
-        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                .setTitle(installText("Quel jeu lancer ?", "Which game do you want to start?"))
-                .setItems(new String[]{"Unreal Tournament", "Tactical Ops"},
-                        (dialog, which) -> launchGame(which == 0 ? baseGame : tacticalOps))
-                .setOnCancelListener(dialog -> finish())
-                .show();
     }
 
     private boolean launchInProgress;
