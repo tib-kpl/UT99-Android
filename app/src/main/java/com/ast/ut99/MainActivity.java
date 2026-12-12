@@ -748,6 +748,8 @@ public class MainActivity extends Activity {
                             updateInstallProgress(phase, percent);
                         });
                 UT99Paths.rememberTacticalOpsRoot(this, destination);
+                // Without Unreal Tournament installed, Tactical Ops is the game to start.
+                if (UT99Paths.baseGameRoot(this) == null) UT99Paths.rememberDataRoot(this, destination);
             } catch (Exception error) {
                 failure = error;
                 if (gotyInstallCancelled) android.util.Log.i("UT99Installer", "Tactical Ops installation cancelled");
