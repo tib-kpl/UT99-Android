@@ -162,6 +162,7 @@ void USkeletalMesh::BuildVertexAnimations()
     TArray<FSkelTransform> Transforms; Transforms.Add(RefSkeleton.Num());
     TArray<FVector> Pose; Pose.Add(FrameVerts);
     INT Frame=0;
+    UBOOL bClampedPose=0;
     for(INT Sequence=0; Sequence<AnimSeqs.Num(); Sequence++)
     {
         FMeshAnimSeq& Seq=AnimSeqs(Sequence); Seq.StartFrame=Frame;
@@ -207,9 +208,21 @@ void USkeletalMesh::BuildVertexAnimations()
             FBox Box(0);
             for(INT I=0; I<FrameVerts; I++)
             {
-                const FVector& V=Pose(I);
+                FVector V=Pose(I);
                 if(!(V.X>=-1024 && V.X<=1023 && V.Y>=-1024 && V.Y<=1023 && V.Z>=-512 && V.Z<=511))
-                    appErrorf(TEXT("Skeletal pose exceeds vertex range: %s"),GetName());
+                {
+                    // Third-party meshes (e.g. Tactical Ops weapons) can pose outside the packed
+                    // 11/11/10-bit range. Keep them loadable, flattened to the range, instead of
+                    // stopping the whole game; a NaN pose still counts as corrupt data.
+                    if(V.X!=V.X || V.Y!=V.Y || V.Z!=V.Z)
+                        appErrorf(TEXT("Skeletal pose is not a number: %s"),GetName());
+                    if(!bClampedPose)
+                    {
+                        bClampedPose=1;
+                        debugf(NAME_Warning,TEXT("Skeletal pose exceeds vertex range, clamped: %s"),GetName());
+                    }
+                    V.X=Clamp(V.X,-1024.f,1023.f); V.Y=Clamp(V.Y,-1024.f,1023.f); V.Z=Clamp(V.Z,-512.f,511.f);
+                }
                 Verts(Frame*FrameVerts+I)=FMeshVert(V); Box+=V;
             }
             BoundingBoxes.AddItem(Box); BoundingSpheres.AddItem(FSphere(0));
