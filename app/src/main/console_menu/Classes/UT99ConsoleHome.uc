@@ -141,7 +141,9 @@ function BuildList()
         I = Page.Items.Next;
     while(I != None && Count < 511)
     {
-        if((Page == None || UWindowPulldownMenuItem(I).Caption != "-") &&
+        // Separators and entries a mod registered without any name (the Demo Manager of
+        // the 469 patch has none) would show up as empty rows.
+        if((Page == None || (UWindowPulldownMenuItem(I).Caption != "-" && RemoveAmpersand(UWindowPulldownMenuItem(I).Caption) != "")) &&
            // Quit lives on the main page, not under the single player entries.
            (UTGameMenu(Page) == None || I != UTGameMenu(Page).Quit) &&
            (M == None || (I != M.LAN && I != M.Browser && I != M.Patch &&
