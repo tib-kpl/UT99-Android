@@ -11,10 +11,10 @@ var UWindowList Entries[512];
 var float MenuLeft, Top, Width, RowHeight;
 var bool bActionThisTick;
 var float UIClock, NextActionTime;
-var localized string BackText, HintText, CampaignText;
+var localized string BackText, HintText, CampaignText, QuitText;
 var Font MenuFont;
 var bool bScrollDrag;
-var int LeaveRow;
+var int LeaveRow, QuitRow;
 var localized string ResumeText, LeaveText, MainLocation, PauseLocation;
 var localized string LANMenuText, InternetMenuText, AddressMenuText;
 
@@ -123,9 +123,11 @@ function BuildList()
     local UWindowList I;
     local int j;
     local UMenuMultiplayerMenu M;
+    local UTGameMenu GameMenu;
     for(j = 0; j < 512; j++)
         Entries[j] = None;
     Count = 0;
+    QuitRow = -1;
     M = UMenuMultiplayerMenu(Page);
     if(M != None)
     {
@@ -139,6 +141,8 @@ function BuildList()
     while(I != None && Count < 511)
     {
         if((Page == None || UWindowPulldownMenuItem(I).Caption != "-") &&
+           // Quit lives on the main page, not under the single player entries.
+           (UTGameMenu(Page) == None || I != UTGameMenu(Page).Quit) &&
            (M == None || (I != M.LAN && I != M.Browser && I != M.Patch &&
                           (I != M.Reconnect || UT99ConsoleRoot(Root).bHasServerHistory))))
             Entries[Count++] = I;
@@ -146,6 +150,13 @@ function BuildList()
     }
     LeaveRow = -1;
     if(Page == None && UT99ConsoleRoot(Root).IsGameplayMenu()) LeaveRow = Count++;
+    if(Page == None)
+    {
+        QuitRow = Count++;
+        GameMenu = UTGameMenu(UT99ConsoleRoot(Root).MenuBar.GameItem.Menu);
+        // Its items only exist once the menu has been shown.
+        if(GameMenu != None && GameMenu.Quit == None) { GameMenu.ShowWindow(); GameMenu.HideWindow(); }
+    }
     Count++; // The final row is always Back.
     Row = Clamp(Row, 0, Max(0, Count-1));
 }
@@ -171,6 +182,12 @@ function string Caption(int Index)
         return BackText;
     }
     if(Index == LeaveRow) return LeaveText;
+    if(Index == QuitRow)
+    {
+        if(UTGameMenu(UT99ConsoleRoot(Root).MenuBar.GameItem.Menu).Quit != None)
+            return RemoveAmpersand(UTGameMenu(UT99ConsoleRoot(Root).MenuBar.GameItem.Menu).Quit.Caption);
+        return QuitText;
+    }
     if(Page == None)
     {
         if(Entries[Index] == UT99ConsoleRoot(Root).MenuBar.GameItem)
@@ -304,6 +321,7 @@ function ActivateRow()
 {
     local UWindowPulldownMenuItem I;
     local UMenuMultiplayerMenu M;
+    local UTGameMenu G;
     if(Count == 0) return;
     // Older controller paths emit Enter and a synthetic click in the same tick.
     if(bActionThisTick || UIClock < NextActionTime) return;
@@ -313,6 +331,17 @@ function ActivateRow()
     if(Row == LeaveRow)
     {
         UT99ConsoleRoot(Root).LeaveGame();
+        return;
+    }
+    if(Row == QuitRow)
+    {
+        // The original Game menu's own Quit, with its confirmation.
+        G = UTGameMenu(UT99ConsoleRoot(Root).MenuBar.GameItem.Menu);
+        if(G != None && G.Quit != None)
+        {
+            G.BeforeExecuteItem(G.Quit);
+            G.ExecuteItem(G.Quit);
+        }
         return;
     }
     LookAndFeel.PlayMenuSound(Self, MS_MenuPullDown);
@@ -432,5 +461,6 @@ defaultproperties
     PauseLocation="IN GAME"
     HintText="UP/DOWN: select   ENTER / A: confirm   ESC / B: back"
     CampaignText="SINGLE PLAYER"
+    QuitText="QUIT"
     bAcceptsFocus=True
 }
