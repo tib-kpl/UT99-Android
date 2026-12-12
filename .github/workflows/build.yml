@@ -133,6 +133,20 @@ jobs:
             printf '\nFull changelog: %s/%s/blob/%s/CHANGELOG.md\n\n' \
               "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
           fi
+          # No CHANGELOG section for this version: list the commits since the previous release.
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+            prev="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+            if [ -n "$prev" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/compare/$prev...$GITHUB_SHA" \
+                --jq '[.commits[].commit.message | split("\n")[0] | select(test("^Merge ") | not)] | reverse | .[:40] | .[] | "- " + .' \
+                > "$RUNNER_TEMP/commits.md" 2>/dev/null || : > "$RUNNER_TEMP/commits.md"
+              if [ -s "$RUNNER_TEMP/commits.md" ]; then
+                printf "## What's new since %s\n" "$prev" >> "$RUNNER_TEMP/notes.md"
+                cat "$RUNNER_TEMP/commits.md" >> "$RUNNER_TEMP/notes.md"
+                printf '\n' >> "$RUNNER_TEMP/notes.md"
+              fi
+            fi
+          fi
           printf '%s\n\n%s\n\n%s\n\nCommit: %s/%s/commit/%s\nBuild: %s/%s/actions/runs/%s\n' \
             'Deux APK signés : classic-menu pour le menu UT99 classique ; console-menu pour le menu console / téléphone.' \
             'Même moteur Android natif, mêmes correctifs et mêmes données dans les deux variantes. Installer une variante remplace l’autre en conservant les données.' \
