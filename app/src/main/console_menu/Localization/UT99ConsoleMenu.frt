@@ -12,7 +12,6 @@ MainLocation=MENU PRINCIPAL
 PauseLocation=EN JEU
 HintText=HAUT/BAS : choisir   ENTREE / A : valider   ECHAP / B : retour
 CampaignText=Solo
-FilesText=Jeux et fichiers
 
 [UT99ConsoleMatch]
 MapSettingHint="GAUCHE/DROITE : carte   ENTREE / A : liste   ECHAP / B : retour"
