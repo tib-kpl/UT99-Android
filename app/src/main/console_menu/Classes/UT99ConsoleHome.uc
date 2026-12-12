@@ -15,6 +15,7 @@ var localized string BackText, HintText, CampaignText, QuitText;
 var Font MenuFont;
 var bool bScrollDrag;
 var int LeaveRow, QuitRow;
+var bool bHasBack;
 var localized string ResumeText, LeaveText, MainLocation, PauseLocation;
 var localized string LANMenuText, InternetMenuText, AddressMenuText;
 
@@ -157,7 +158,10 @@ function BuildList()
         // Its items only exist once the menu has been shown.
         if(GameMenu != None && GameMenu.Quit == None) { GameMenu.ShowWindow(); GameMenu.HideWindow(); }
     }
-    Count++; // The final row is always Back.
+    // The final row is Back, except on the main menu outside a match, where Quit
+    // closes the list and B/Esc still goes back.
+    bHasBack = !(Page == None && !UT99ConsoleRoot(Root).IsGameplayMenu());
+    if(bHasBack) Count++;
     Row = Clamp(Row, 0, Max(0, Count-1));
 }
 
@@ -176,7 +180,7 @@ function string Caption(int Index)
 {
     local string S;
     local UMenuMultiplayerMenu M;
-    if(Index == Count-1)
+    if(bHasBack && Index == Count-1)
     {
         if(Page == None && UT99ConsoleRoot(Root).IsGameplayMenu()) return ResumeText;
         return BackText;
@@ -327,7 +331,7 @@ function ActivateRow()
     if(bActionThisTick || UIClock < NextActionTime) return;
     bActionThisTick = True;
     NextActionTime = UIClock+0.20;
-    if(Row == Count-1) { GoBack(); return; }
+    if(bHasBack && Row == Count-1) { GoBack(); return; }
     if(Row == LeaveRow)
     {
         UT99ConsoleRoot(Root).LeaveGame();
