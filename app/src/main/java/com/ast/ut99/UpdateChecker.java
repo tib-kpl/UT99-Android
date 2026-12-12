@@ -40,7 +40,7 @@ final class UpdateChecker {
         if (currentBuild <= 0) return;
         final Context app = activity.getApplicationContext();
         final SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        offerCached(activity, prefs, currentBuild);
+        offerCached(activity, prefs, currentBuild, false);
         long now = System.currentTimeMillis();
         if (now - prefs.getLong("last_check", 0L) < CHECK_INTERVAL_MS) return;
         new Thread(new Runnable() {
@@ -83,7 +83,7 @@ final class UpdateChecker {
                             .putString("latest_url", url).putString("latest_name", name)
                             .putString("latest_page", release.optString("html_url", "")).apply();
                     activity.runOnUiThread(new Runnable() {
-                        @Override public void run() { offerCached(activity, prefs, currentBuild); }
+                        @Override public void run() { offerCached(activity, prefs, currentBuild, true); }
                     });
                 } catch (Throwable ignored) {
                     // Offline, old TLS stack, rate limit: the next launch tries again.
@@ -96,8 +96,12 @@ final class UpdateChecker {
         return Locale.getDefault().getLanguage().equals("fr");
     }
 
-    private static void offerCached(final Activity activity, final SharedPreferences prefs, int currentBuild) {
+    // lateResult: the answer came back after the launcher was set up. Then the dialog is
+    // only shown while the launcher is still the screen in front; once the game has taken
+    // over, the update waits for the next launch instead of popping up in a match.
+    private static void offerCached(final Activity activity, final SharedPreferences prefs, int currentBuild, boolean lateResult) {
         if (activity.isFinishing()) return;
+        if (lateResult && !activity.hasWindowFocus()) return;
         final int latest = prefs.getInt("latest_build", 0);
         final String url = prefs.getString("latest_url", "");
         if (latest <= currentBuild || latest <= prefs.getInt("ignored_build", 0) || url.length() == 0) return;

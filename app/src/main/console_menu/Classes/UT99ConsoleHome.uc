@@ -15,7 +15,7 @@ var localized string BackText, HintText, CampaignText, QuitText;
 var Font MenuFont;
 var bool bScrollDrag;
 var int LeaveRow, QuitRow;
-var bool bHasBack;
+var int BackRow;
 var localized string ResumeText, LeaveText, MainLocation, PauseLocation;
 var localized string LANMenuText, InternetMenuText, AddressMenuText;
 
@@ -150,18 +150,21 @@ function BuildList()
         I = I.Next;
     }
     LeaveRow = -1;
-    if(Page == None && UT99ConsoleRoot(Root).IsGameplayMenu()) LeaveRow = Count++;
+    BackRow = -1;
     if(Page == None)
     {
+        // In a match: Resume, Leave game, Quit close the list; outside one, Quit does.
+        if(UT99ConsoleRoot(Root).IsGameplayMenu())
+        {
+            BackRow = Count++;
+            LeaveRow = Count++;
+        }
         QuitRow = Count++;
         GameMenu = UTGameMenu(UT99ConsoleRoot(Root).MenuBar.GameItem.Menu);
         // Its items only exist once the menu has been shown.
         if(GameMenu != None && GameMenu.Quit == None) { GameMenu.ShowWindow(); GameMenu.HideWindow(); }
     }
-    // The final row is Back, except on the main menu outside a match, where Quit
-    // closes the list and B/Esc still goes back.
-    bHasBack = !(Page == None && !UT99ConsoleRoot(Root).IsGameplayMenu());
-    if(bHasBack) Count++;
+    else BackRow = Count++;
     Row = Clamp(Row, 0, Max(0, Count-1));
 }
 
@@ -180,7 +183,7 @@ function string Caption(int Index)
 {
     local string S;
     local UMenuMultiplayerMenu M;
-    if(bHasBack && Index == Count-1)
+    if(Index == BackRow)
     {
         if(Page == None && UT99ConsoleRoot(Root).IsGameplayMenu()) return ResumeText;
         return BackText;
@@ -331,7 +334,7 @@ function ActivateRow()
     if(bActionThisTick || UIClock < NextActionTime) return;
     bActionThisTick = True;
     NextActionTime = UIClock+0.20;
-    if(bHasBack && Row == Count-1) { GoBack(); return; }
+    if(Row == BackRow) { GoBack(); return; }
     if(Row == LeaveRow)
     {
         UT99ConsoleRoot(Root).LeaveGame();
