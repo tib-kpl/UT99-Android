@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
     private long launchRequestedAtMs;
     private boolean launchedLegacySafeMode;
     private boolean installingGoty;
+    private boolean gameChosenThisRun;
     private Thread gotyInstallerThread;
     private volatile boolean gotyInstallCancelled;
 
@@ -186,6 +187,14 @@ public class MainActivity extends Activity {
         }
 
         if (UT99Paths.hasLaunchableGameData(selectedRoot)) {
+            // With Tactical Ops installed next to Unreal Tournament, ask which one to start.
+            // A restart from the in-game settings keeps the game that was running.
+            File baseGame = UT99Paths.baseGameRoot(this), tacticalOps = UT99Paths.tacticalOpsRoot(this);
+            if (baseGame != null && tacticalOps != null && !gameChosenThisRun
+                    && getIntent().getIntExtra("wait_for_game_pid", 0) <= 0) {
+                chooseGameToLaunch(baseGame, tacticalOps);
+                return;
+            }
             UT99Paths.rememberDataRoot(this, selectedRoot);
             android.util.Log.i("UT99Installer", "data check OK root=" + selectedRoot.getAbsolutePath());
             launchGame(selectedRoot);
@@ -199,6 +208,16 @@ public class MainActivity extends Activity {
                     "Game data is partially present, but Core.u, Engine.u, Botpack.u or Maps/CityIntro.unr are missing or have incompatible letter casing.");
         }
         showMissingDataScreen();
+    }
+
+    private void chooseGameToLaunch(final File baseGame, final File tacticalOps) {
+        gameChosenThisRun = true;
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle(installText("Quel jeu lancer ?", "Which game do you want to start?"))
+                .setItems(new String[]{"Unreal Tournament", "Tactical Ops"},
+                        (dialog, which) -> launchGame(which == 0 ? baseGame : tacticalOps))
+                .setOnCancelListener(dialog -> finish())
+                .show();
     }
 
     private boolean launchInProgress;
@@ -409,9 +428,18 @@ public class MainActivity extends Activity {
         body.addView(message);
 
         Button firstFocusButton = null;
+        final File baseGame = UT99Paths.baseGameRoot(this), tacticalOps = UT99Paths.tacticalOpsRoot(this);
+        final boolean selectedIsTacticalOps = UT99Paths.isTacticalOpsRoot(selectedRoot);
         if (hasLaunchData) {
-            firstFocusButton = button(installText("Lancer Unreal Tournament", t("Unreal Tournament starten", "Start Unreal Tournament")), v -> launchGame(selectedRoot));
+            firstFocusButton = button(selectedIsTacticalOps ? installText("Lancer Tactical Ops", "Start Tactical Ops")
+                    : installText("Lancer Unreal Tournament", t("Unreal Tournament starten", "Start Unreal Tournament")),
+                    v -> launchGame(selectedRoot));
             body.addView(firstFocusButton);
+        }
+        if (!selectedIsTacticalOps && tacticalOps != null) {
+            body.addView(button(installText("Lancer Tactical Ops (mod)", "Start Tactical Ops (mod)"), v -> launchGame(tacticalOps)));
+        } else if (selectedIsTacticalOps && baseGame != null) {
+            body.addView(button(installText("Lancer Unreal Tournament", "Start Unreal Tournament"), v -> launchGame(baseGame)));
         }
 
         if (ouyaMode) {
@@ -435,6 +463,10 @@ public class MainActivity extends Activity {
         Button checkButton = button(installText("Vérifier à nouveau", t("Erneut prüfen", "Check again")), v -> continueStartup());
         body.addView(button(installText("Télécharger et installer GOTY (OldUnreal)",
                 "Download and install GOTY (OldUnreal)"), v -> chooseGotyLanguage()));
+        if (tacticalOps == null) {
+            body.addView(button(installText("Télécharger Tactical Ops (mod, ~750 Mo)", "Download Tactical Ops (mod, ~750 MB)"),
+                    v -> chooseTacticalOpsVolume()));
+        }
         body.addView(checkButton);
         if (firstFocusButton == null) firstFocusButton = checkButton;
 
@@ -679,6 +711,67 @@ public class MainActivity extends Activity {
             dialog.dismiss(); chosen.use(destination);
         }));
         dialog.show();
+    }
+
+    private void chooseTacticalOpsVolume() {
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle(installText("Installer Tactical Ops", "Install Tactical Ops"))
+                .setMessage(installText("Le mod Tactical Ops: Assault on Terror (communauté, pack TO:AoT Fixed Pack) sera téléchargé "
+                                + "(~750 Mo) et installé dans son propre dossier, séparé d'Unreal Tournament, qui n'est pas modifié. "
+                                + "Prévoyez environ 1,6 Go libres.",
+                        "The Tactical Ops: Assault on Terror community mod (TO:AoT Fixed Pack) will be downloaded (~750 MB) "
+                                + "and installed in its own folder, separate from Unreal Tournament, which is not modified. "
+                                + "About 1.6 GB of free space is needed."))
+                .setPositiveButton(installText("Continuer", "Continue"), (dialog, which) -> {
+                    storageChoiceIsDownload = true;
+                    chooseStorageVolume(volume -> chooseDestinationFolder(volume, "TacticalOps", true,
+                            destination -> installTacticalOps(destination)));
+                })
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void installTacticalOps(File destination) {
+        installingGoty = true;
+        gotyInstallCancelled = false;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        showBusyScreen(installText("Installation de Tactical Ops", "Tactical Ops installation"),
+                installText("Préparation du téléchargement…", "Preparing the download…"));
+        ((LinearLayout)installProgressText.getParent()).addView(button(
+                installText("Annuler l’installation", "Cancel installation"), v -> confirmCancelGoty()));
+        gotyInstallerThread = new Thread(() -> {
+            Exception failure = null;
+            try {
+                Ut99TacticalOpsInstaller.install(new File(getCacheDir(), "tactical-ops-installer"), destination,
+                        (phase, percent) -> {
+                            if (gotyInstallCancelled || Thread.currentThread().isInterrupted())
+                                throw new IllegalStateException("Installation cancelled");
+                            updateInstallProgress(phase, percent);
+                        });
+                UT99Paths.rememberTacticalOpsRoot(this, destination);
+            } catch (Exception error) {
+                failure = error;
+                if (gotyInstallCancelled) android.util.Log.i("UT99Installer", "Tactical Ops installation cancelled");
+                else android.util.Log.e("UT99Installer", "Tactical Ops install failed", error);
+            }
+            final Exception error = failure;
+            runOnUiThread(() -> {
+                installingGoty = false;
+                gotyInstallerThread = null;
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (error == null) {
+                    lastImportMessage = installText("Tactical Ops est installé. Choisissez le jeu à lancer.",
+                            "Tactical Ops is installed. Choose the game to start.");
+                    getIntent().putExtra("manage_game_data", true);
+                    continueStartup();
+                } else {
+                    lastImportMessage = gotyInstallCancelled
+                            ? installText("Installation annulée.", "Installation cancelled.")
+                            : installText("Installation interrompue : ", "Installation stopped: ") + error.getMessage();
+                    showMissingDataScreen();
+                }
+            });
+        }, "UT99-TO-installer");
+        gotyInstallerThread.start();
     }
 
     private void installGoty(File destination, String language) {

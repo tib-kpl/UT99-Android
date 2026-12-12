@@ -17,6 +17,10 @@ final class UT99Paths {
     static final String EXTRA_LEGACY_SAFE_MODE = "com.ast.ut99.EXTRA_LEGACY_SAFE_MODE";
     private static final String PREFS = "ut99_paths_v79";
     private static final String KEY_LAST_DATA_ROOT = "last_data_root";
+    // The regular UT99 folder and the Tactical Ops folder are remembered separately so the
+    // launcher can switch between them without asking for a folder again.
+    private static final String KEY_BASE_ROOT = "base_game_root";
+    private static final String KEY_TO_ROOT = "tactical_ops_root";
     private static final String KEY_SYSTEM_PATCH_FAST_ROOT = "system_patch_fast_root_v164";
     private static final String KEY_SYSTEM_PATCH_FAST_VERSION = "system_patch_fast_version_v164";
     private static final String KEY_SYSTEM_PATCH_APK_LAST_UPDATE = "system_patch_apk_last_update_v166k";
@@ -275,9 +279,43 @@ final class UT99Paths {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
                     .putString(KEY_LAST_DATA_ROOT, root.getAbsolutePath())
+                    .putString(isTacticalOpsRoot(root) ? KEY_TO_ROOT : KEY_BASE_ROOT, root.getAbsolutePath())
                     .commit();
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Remembers a freshly installed Tactical Ops folder without making it the active game. */
+    static void rememberTacticalOpsRoot(Context context, File root) {
+        if (context == null || root == null || !isTacticalOpsRoot(root)) return;
+        try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_TO_ROOT, root.getAbsolutePath()).commit();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static File rememberedGameRoot(Context context, String key, boolean tacticalOps) {
+        if (context == null) return null;
+        try {
+            String path = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null);
+            if (path == null || path.length() == 0) return null;
+            File root = new File(path);
+            if (isTacticalOpsRoot(root) != tacticalOps || !hasLaunchableGameData(root)) return null;
+            return root;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** The regular Unreal Tournament folder, or null when none is known. */
+    static File baseGameRoot(Context context) {
+        return rememberedGameRoot(context, KEY_BASE_ROOT, false);
+    }
+
+    /** The installed Tactical Ops folder, or null when the mod is not installed. */
+    static File tacticalOpsRoot(Context context) {
+        return rememberedGameRoot(context, KEY_TO_ROOT, true);
     }
 
     private static File rememberedDataRoot(Context context) {

@@ -173,21 +173,21 @@ final class Ut99GotyInstaller {
         return null;
     }
 
-    private static File child(File root, String path) throws IOException {
+    static File child(File root, String path) throws IOException {
         File child = new File(root, path).getCanonicalFile();
         if (!child.getPath().startsWith(root.getCanonicalPath() + File.separator)) throw new IOException("Unsafe archive path");
         return child;
     }
-    private static void mkdir(File dir) throws IOException {
+    static void mkdir(File dir) throws IOException {
         if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) throw new IOException("Cannot create folder: " + dir);
     }
-    private static void checkInterrupted() throws InterruptedIOException {
+    static void checkInterrupted() throws InterruptedIOException {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Installation cancelled");
     }
-    private static void write(File file, byte[] data) throws IOException {
+    static void write(File file, byte[] data) throws IOException {
         try (OutputStream out = new FileOutputStream(file)) { out.write(data); }
     }
-    private static byte[] read(InputStream in, int max) throws IOException {
+    static byte[] read(InputStream in, int max) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream(); byte[] buffer = new byte[8192]; int n;
         while ((n = in.read(buffer)) != -1) {
             if (out.size() > max - n) throw new IOException("Response too large");
@@ -195,7 +195,7 @@ final class Ut99GotyInstaller {
         }
         return out.toByteArray();
     }
-    private static HttpURLConnection connect(String url) throws IOException {
+    static HttpURLConnection connect(String url) throws IOException {
         URL parsed = new URL(url);
         if (!"https".equals(parsed.getProtocol())) throw new IOException("HTTPS required");
         HttpURLConnection connection = (HttpURLConnection)parsed.openConnection();
@@ -203,7 +203,7 @@ final class Ut99GotyInstaller {
         connection.setRequestProperty("User-Agent", "UT99-Android-data-installer");
         return connection;
     }
-    private static boolean valid(File file, long size, String algorithm, String expected) throws IOException {
+    static boolean valid(File file, long size, String algorithm, String expected) throws IOException {
         if (!file.isFile() || file.length() != size) return false;
         if (expected == null) return true;
         try {
@@ -217,7 +217,7 @@ final class Ut99GotyInstaller {
             return expected.equalsIgnoreCase(hex.toString());
         } catch (NoSuchAlgorithmException error) { throw new IOException(error); }
     }
-    private static void download(String url, File target, long size, String algorithm, String hash,
+    static void download(String url, File target, long size, String algorithm, String hash,
                                  String label, Progress progress) throws IOException {
         progress.update(label, 0);
         if (size <= 0 || size > 1024L * 1024 * 1024) throw new IOException("Invalid download size");
@@ -241,7 +241,7 @@ final class Ut99GotyInstaller {
             if (!partial.renameTo(target)) throw new IOException("Cannot finalize download");
         } finally { connection.disconnect(); if (partial.exists()) partial.delete(); }
     }
-    private static void removeOwnedStage(File file) throws IOException {
+    static void removeOwnedStage(File file) throws IOException {
         // This receives only the newly created staging directory, never a user folder.
         File[] children = file.listFiles();
         if (children != null) for (File child : children) removeOwnedStage(child);
