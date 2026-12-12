@@ -96,6 +96,17 @@ final class UT99Paths {
         }
     }
 
+    /**
+     * A Tactical Ops: Assault on Terror install (the Fixed Pack's TO350 folder). It is a
+     * separate game directory with its own Botpack/UMenu packages, so it is only ever used
+     * in place and never mixed into a regular UT99 folder.
+     */
+    static boolean isTacticalOpsRoot(File root) {
+        if (root == null) return false;
+        File system = new File(root, "System");
+        return new File(system, "TOSystem.u").isFile() && new File(system, "s_SWAT.u").isFile();
+    }
+
     static boolean hasLaunchableGameData(File root) {
         if (!hasUsableGameData(root)) {
             return false;
@@ -103,6 +114,12 @@ final class UT99Paths {
         normalizeInstalledDataRoot(root);
         File system = new File(root, "System");
         File maps = new File(root, "Maps");
+        if (isTacticalOpsRoot(root)) {
+            return isSupportedSystemPackage(new File(system, "Core.u"))
+                    && isSupportedSystemPackage(new File(system, "Engine.u"))
+                    && isSupportedSystemPackage(new File(system, "Botpack.u"))
+                    && isSupportedContentPackage(new File(maps, "Entry.unr"));
+        }
         return isSupportedSystemPackage(new File(system, "Core.u"))
                 && isSupportedSystemPackage(new File(system, "Engine.u"))
                 && isSupportedSystemPackage(new File(system, "Botpack.u"))
@@ -617,11 +634,11 @@ final class UT99Paths {
         File mainIni = new File(system, "AndroidUT99.ini");
         File userIni = new File(system, "AndroidUser.ini");
         if (!mainIni.isFile() || mainIni.length() == 0L) {
-            writeUtf8(mainIni, buildAndroidIni());
+            writeUtf8(mainIni, buildAndroidIni(isTacticalOpsRoot(system.getParentFile())));
             created = true;
         }
         if (!userIni.isFile() || userIni.length() == 0L) {
-            writeUtf8(userIni, buildAndroidUserIni());
+            writeUtf8(userIni, buildAndroidUserIni(isTacticalOpsRoot(system.getParentFile())));
             created = true;
         }
         ensureAndroidLanguageConfig(system, resolveGameLanguage(system, preferredLanguage));
@@ -768,7 +785,7 @@ final class UT99Paths {
         File userIni = new File(systemDir, "AndroidUser.ini");
         String text = readUtf8(userIni);
         if (text.length() == 0) {
-            writeUtf8(userIni, buildAndroidUserIni());
+            writeUtf8(userIni, buildAndroidUserIni(isTacticalOpsRoot(systemDir.getParentFile())));
             writeUtf8(marker, "UT99_ANDROID_CONTROLLER_FULL_REMAP_V120_FAST_V1L\n");
             Log.i(TAG, "UT99_ANDROID_CONTROLLER_FULL_REMAP_V120 wrote AndroidUser.ini defaults and fast marker");
             return;
@@ -1166,6 +1183,19 @@ final class UT99Paths {
         }
     }
 
+    private static String buildAndroidIni(boolean tacticalOps) {
+        String ini = buildAndroidIni();
+        if (!tacticalOps) return ini;
+        // Tactical Ops: its own entry map, player/game classes and console.
+        return ini.replace("Map=CityIntro.unr\nLocalMap=CityIntro.unr\n", "Map=Entry.unr\nLocalMap=Intro.unr\n")
+                .replace("Class=Botpack.TMale1\n", "Class=s_SWAT.s_Player_T\n")
+                .replace("Console=UTMenu.UTConsole\n", "Console=TOPModels.TO_Console\n")
+                .replace("DefaultGame=Botpack.DeathMatchPlus\n", "DefaultGame=s_SWAT.s_SWATGame\n")
+                .replace("DefaultServerGame=Botpack.DeathMatchPlus\n", "DefaultServerGame=s_SWAT.s_SWATGame\n")
+                .replace("ServerPackages=Botpack\n", "ServerPackages=Botpack\nServerPackages=ActorResetter\nServerPackages=TOModels\n"
+                        + "ServerPackages=TODecos\nServerPackages=TODatas\nServerPackages=TOSystem\nServerPackages=TOPModels\nServerPackages=s_SWAT\n");
+    }
+
     private static String buildAndroidIni() {
         return "[URL]\n" +
                 "Protocol=unreal\n" +
@@ -1285,6 +1315,14 @@ final class UT99Paths {
                 "ServerTravelPause=4.0\n" +
                 "NetServerMaxTickRate=20\n" +
                 "LanServerMaxTickRate=35\n";
+    }
+
+    private static String buildAndroidUserIni(boolean tacticalOps) {
+        String ini = buildAndroidUserIni();
+        if (!tacticalOps) return ini;
+        // Tactical Ops has no UT99 player classes or skin packages.
+        return ini.replace("Class=Botpack.TMale1\nteam=0\nskin=CommandoSkins.cmdo\nFace=CommandoSkins.Blake\n",
+                "Class=s_SWAT.s_Player_T\nteam=0\n");
     }
 
     private static String buildAndroidUserIni() {

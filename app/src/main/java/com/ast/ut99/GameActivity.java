@@ -493,7 +493,7 @@ public class GameActivity extends SDLActivity {
      */
     @Override
     protected String[] getArguments() {
-        String testUrl = "CityIntro.unr";
+        String testUrl = UT99Paths.isTacticalOpsRoot(dataRoot) ? "Entry.unr" : "CityIntro.unr";
         // Debug APKs can start a reproducible physics fixture without changing
         // the normal launcher or the release APK's command line.
         if (BuildConfig.DEBUG) {
