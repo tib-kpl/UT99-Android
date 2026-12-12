@@ -102,7 +102,8 @@ function BuildList()
     while(I != None && Count < 511)
     {
         if((Page == None || UWindowPulldownMenuItem(I).Caption != "-") &&
-           (M == None || (I != M.LAN && I != M.Browser)))
+           (M == None || (I != M.LAN && I != M.Browser && I != M.Patch &&
+                          (I != M.Reconnect || UT99ConsoleRoot(Root).bHasServerHistory))))
             Entries[Count++] = I;
         I = I.Next;
     }

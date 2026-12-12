@@ -2,6 +2,9 @@
 class UT99ConsoleRoot extends UMenuRootWindow;
 
 var UT99ConsoleHome Home;
+// Set once the player has been connected to a server (kept in the ini), so the
+// "Reconnect" entry is only offered when there is a server to go back to.
+var config bool bHasServerHistory;
 var Texture Backdrop[12];
 var UT99ConsoleMatch MatchScreen;
 var UT99ConsoleLists ListsScreen;
@@ -310,6 +313,12 @@ function Tick(float Delta)
         // A root window has no framed parent for UWindowWindow.MessageBox.
         NetworkDialog = UWindowMessageBox(CreateWindow(class'UWindowMessageBox', 0, 0, 320, 180, Self));
         NetworkDialog.SetupMessageBox(NetworkErrorTitle, NetworkError, MB_OK, MR_OK, MR_OK);
+    }
+    // NetMode 3 is NM_Client: connected to a remote server.
+    if(!bHasServerHistory && int(GetLevel().NetMode) == 3)
+    {
+        bHasServerHistory = True;
+        SaveConfig();
     }
     Home.bActionThisTick = False;
     Home.UIClock += Delta;
