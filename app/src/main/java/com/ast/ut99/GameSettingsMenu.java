@@ -465,9 +465,37 @@ final class GameSettingsMenu extends Dialog {
         addRow(card);
     }
 
+    /**
+     * Up/Down step through the rows in their on-screen order, exactly one row per press.
+     * Android's own focus search is geometric and sometimes skips a row or does nothing (the
+     * read-only path rows are focusable too, so a press could land on an invisible target).
+     * Returns true when the key belonged to the rows.
+     */
+    private boolean moveRowFocus(int step, boolean down) {
+        View current = getCurrentFocus();
+        if (current == null || !isInsideRows(current)) return false;
+        if (!down) return true;
+        ArrayList<View> list = new ArrayList<>();
+        for (View view : rows.getFocusables(View.FOCUS_FORWARD))
+            if (view.isShown() && !(view instanceof TextView)) list.add(view);
+        int at = list.indexOf(current);
+        if (at < 0) return false;
+        int next = at + step;
+        if (next >= 0 && next < list.size()) list.get(next).requestFocus();
+        return true;
+    }
+
+    private boolean isInsideRows(View view) {
+        for (android.view.ViewParent parent = view.getParent(); parent != null; parent = parent.getParent())
+            if (parent == rows) return true;
+        return false;
+    }
+
     boolean key(KeyEvent event) {
         int code = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        if ((code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)
+                && moveRowFocus(code == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1, down)) return true;
         if (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1) {
             if (down && event.getRepeatCount() == 0) select((tab + (code == KeyEvent.KEYCODE_BUTTON_L1 ? pages.size() - 1 : 1)) % pages.size(), true);
             return true;
