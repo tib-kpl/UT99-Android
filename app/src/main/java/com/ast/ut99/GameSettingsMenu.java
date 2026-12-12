@@ -249,6 +249,9 @@ final class GameSettingsMenu extends Dialog {
         view.setPadding(dp(12), dp(12), dp(12), dp(12));
         view.setBackground(cardBackground());
         view.setTextIsSelectable(true);
+        // Read-only: selectable text is focusable by default, which made it a hidden stop
+        // for the Up/Down keys and the first focus of the page.
+        view.setFocusable(false); view.setFocusableInTouchMode(false);
         addRow(view);
     }
 
@@ -479,7 +482,11 @@ final class GameSettingsMenu extends Dialog {
         for (View view : rows.getFocusables(View.FOCUS_FORWARD))
             if (view.isShown() && !(view instanceof TextView)) list.add(view);
         int at = list.indexOf(current);
-        if (at < 0) return false;
+        if (at < 0) {
+            // Focus is on something that is not a stop (stale or a label): go to the nearest end.
+            if (!list.isEmpty()) list.get(step > 0 ? 0 : list.size() - 1).requestFocus();
+            return true;
+        }
         int next = at + step;
         if (next >= 0 && next < list.size()) list.get(next).requestFocus();
         return true;

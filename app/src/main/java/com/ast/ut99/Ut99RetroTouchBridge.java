@@ -60,6 +60,9 @@ final class Ut99RetroTouchBridge {
     private boolean running;
     private boolean editing;
     private boolean cachedTouchControlsEnabled = true;
+    // Automatic mode follows the last input used: visible at start, hidden by a physical
+    // button/stick/keyboard/mouse event, shown again by a touch of the screen.
+    private volatile boolean smartTouch = true;
     private boolean cachedControllerConnected;
     private boolean cachedDesktopInput;
     private long lastConfigReadMs;
@@ -223,6 +226,8 @@ final class Ut99RetroTouchBridge {
         // Force SDL's own device poll before hiding the overlay so analog sticks,
         // D-pad and SDL_CONTROLLER* events are available again without restart.
         final boolean wasConnected = cachedControllerConnected;
+        final boolean wasSmart = smartTouch;
+        smartTouch = false;
         cachedControllerConnected = true;
         lastControllerReadMs = android.os.SystemClock.uptimeMillis();
         // UT99_ANDROID_PERF_A_INPUT_TRACE:
@@ -230,6 +235,7 @@ final class Ut99RetroTouchBridge {
         // known, RetroTouch is already OFF and the 50 ms poll covers changes, so
         // skip the per-event log line and state refresh.
         if (wasConnected) {
+            if (wasSmart) { refreshState(false); host.raiseAndroidSettingsButton(); }
             return;
         }
         Log.i(TAG, "hardware controller input observed; suppressing RetroTouch");
@@ -246,12 +252,26 @@ final class Ut99RetroTouchBridge {
         // UT99_ANDROID_CHROMEOS_RETROTOUCH_GATE_V210:
         // An actual keyboard or mouse event is authoritative even if Android's
         // InputDevice inventory is briefly stale during ChromeOS hotplug.
-        final boolean changed = !cachedDesktopInput;
+        final boolean changed = !cachedDesktopInput || smartTouch;
+        smartTouch = false;
         cachedDesktopInput = true;
         lastDesktopInputReadMs = android.os.SystemClock.uptimeMillis();
         if (!changed) return;
         Log.i(TAG, "hardware keyboard/mouse input observed; suppressing RetroTouch");
         refreshState(false);
+        host.raiseAndroidSettingsButton();
+    }
+
+    /** True while the on-screen controller and the settings gear are wanted (automatic mode). */
+    boolean isTouchPreferred() { return smartTouch; }
+
+    /** A finger on the touch screen brings the on-screen controller back. */
+    void onScreenTouch() {
+        if (smartTouch) return;
+        smartTouch = true;
+        Log.i(TAG, "touch observed; showing RetroTouch");
+        refreshState(false);
+        host.raiseAndroidSettingsButton();
     }
 
     void beforeHostTouch(MotionEvent event) {
@@ -428,7 +448,7 @@ final class Ut99RetroTouchBridge {
 
         RetroTouchMode wanted = RetroTouchMode.OFF;
         if (cachedTouchControlsEnabled && touchCapable
-                && (host.ut99ForceTouchControls() || (!cachedControllerConnected && !cachedDesktopInput))) {
+                && (host.ut99ForceTouchControls() || smartTouch)) {
             if (nativeUiState == 1) {
                 wanted = RetroTouchMode.NAVIGATION;
             } else if (nativeUiState == 2) {

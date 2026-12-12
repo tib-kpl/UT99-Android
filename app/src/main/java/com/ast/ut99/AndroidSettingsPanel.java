@@ -41,7 +41,7 @@ final class AndroidSettingsPanel extends ContextWrapper {
     private void controls() {
         menu.section(text("Manette sur écran tactile", "On-screen touch controller"));
         String mode = AndroidGameSettings.touch(this);
-        menu.choice(text("Visibilité", "Visibility"), new String[]{text("Automatique · sans manette physique", "Automatic · without a controller"),
+        menu.choice(text("Visibilité", "Visibility"), new String[]{text("Automatique · suit la dernière entrée utilisée", "Automatic · follows the last input used"),
                 text("Toujours afficher", "Always show"), text("Masquer", "Hide")}, mode.equals("on") ? 1 : mode.equals("off") ? 2 : 0, 0,
                 index -> AndroidGameSettings.touch(this, new String[]{"auto", "on", "off"}[index]));
         String[] values = new String[17];
@@ -52,8 +52,8 @@ final class AndroidSettingsPanel extends ContextWrapper {
         menu.button(text("Réinitialiser la disposition", "Reset touch layout"), () ->
                 menu.confirm(text("Remettre les boutons tactiles à leur position d’origine ?", "Restore the touch buttons to their default position?"),
                         text("Réinitialiser", "Reset"), () -> { setResult(RESET_TOUCH); finish(); }));
-        menu.note(text("Select + Start ouvre ce menu à la manette. La petite icône est réservée au mode tactile.",
-                "Select + Start opens these settings with a controller. The small icon appears in touch mode only."));
+        menu.note(text("En automatique, la manette virtuelle et l’engrenage s’affichent au départ, disparaissent dès qu’un bouton physique est utilisé, et reviennent en touchant l’écran. Select + Start ouvre ce menu à la manette.",
+                "In automatic mode the on-screen controller and the gear show at start, disappear as soon as a physical button is used, and return when you touch the screen. Select + Start opens this menu with a controller."));
     }
 
     private void comfort() {

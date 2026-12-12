@@ -1485,7 +1485,8 @@ public class GameActivity extends SDLActivity {
     private void updateAndroidSettingsIcon() {
         if (androidSettingsGear == null) return;
         boolean touchOnly = getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)
-                && !ut99RetroTouchHasController() && !ut99RetroTouchHasDesktopInput();
+                && (ut99RetroTouchBridge != null ? ut99RetroTouchBridge.isTouchPreferred()
+                    : !ut99RetroTouchHasController() && !ut99RetroTouchHasDesktopInput());
         androidSettingsGear.setVisibility(touchOnly ? View.VISIBLE : View.GONE);
     }
 
@@ -1900,7 +1901,15 @@ public class GameActivity extends SDLActivity {
     @Override
     public boolean onGenericMotionEvent(android.view.MotionEvent event) {
         if (isAndroidGamepadSourceV47(event) && event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
-            if (ut99RetroTouchBridge != null && ut99IsRealControllerEventV231(event)) {
+            if (ut99RetroTouchBridge != null && ut99IsRealControllerEventV231(event)
+                    && (Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_X)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_Y)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_Z)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_RZ)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_HAT_X)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y)) > 0.4f
+                        || event.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER) > 0.4f
+                        || event.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER) > 0.4f)) {
                 ut99RetroTouchBridge.onHardwareControllerInput();
             }
             final boolean ouya = isOuyaDeviceV108();
@@ -2520,6 +2529,9 @@ public class GameActivity extends SDLActivity {
             if (isPhysicalMouseEventV210(ev)) {
                 ut99RetroTouchBridge.onHardwareDesktopInput();
             } else {
+                if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+                        && (ev.getSource() & android.view.InputDevice.SOURCE_TOUCHSCREEN) == android.view.InputDevice.SOURCE_TOUCHSCREEN)
+                    ut99RetroTouchBridge.onScreenTouch();
                 ut99RetroTouchBridge.beforeHostTouch(ev);
             }
         }
