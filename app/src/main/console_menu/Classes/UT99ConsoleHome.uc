@@ -50,17 +50,25 @@ function DrawLogo(Canvas C, float X, float Y, float LW, float LH)
 // follows |cos| of the angle and the back face is darker.
 function DrawCursor(Canvas C, float RowX, float RowY, float RowH)
 {
-    local float Size, Angle, Scale, Shade;
+    local float Size, Angle, Scale, Shade, DrawX, DrawW;
+    local bool bBack;
     Size = RowH*1.3;
     Angle = UIClock*4.2;
     Scale = Cos(Angle);
     Shade = 1.0;
-    if(Scale < 0.0) { Scale = -Scale; Shade = 0.70; }
+    bBack = Scale < 0.0;
+    if(bBack) { Scale = -Scale; Shade = 0.82; }
     Scale = FMax(Scale, 0.06);
+    DrawW = Size*Scale;
+    DrawX = RowX-Size-6+(Size-DrawW)*0.5;
     C.Style = 2;
     C.bNoSmooth = False;
     C.DrawColor.R = int(255*Shade); C.DrawColor.G = int(255*Shade); C.DrawColor.B = int(255*Shade);
-    DrawStretchedTexture(C, RowX-Size-6+Size*(1.0-Scale)*0.5, RowY+(RowH-Size)*0.5, Size*Scale, Size, Texture'UT99Cursor');
+    // Seen from behind the emblem is mirrored, as a real turn would show it.
+    if(bBack)
+        DrawStretchedTextureSegment(C, DrawX, RowY+(RowH-Size)*0.5, DrawW, Size, 128, 0, -128, 128, Texture'UT99Cursor');
+    else
+        DrawStretchedTexture(C, DrawX, RowY+(RowH-Size)*0.5, DrawW, Size, Texture'UT99Cursor');
     C.bNoSmooth = True;
     C.DrawColor.R = 255; C.DrawColor.G = 255; C.DrawColor.B = 255;
     C.Style = 1;
