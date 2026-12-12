@@ -125,6 +125,7 @@ final class UpdateChecker {
      */
     static void offerOverMenu(final Activity activity, final int currentBuild, final String assetKey,
                               final java.util.concurrent.Callable<Boolean> canShow) {
+        android.util.Log.i("UpdateChecker", "offerOverMenu build=" + currentBuild);
         if (currentBuild <= 0) return;
         final Context app = activity.getApplicationContext();
         final SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -132,10 +133,14 @@ final class UpdateChecker {
             @Override public void run() {
                 if (System.currentTimeMillis() - prefs.getLong("last_check", 0L) >= CHECK_INTERVAL_MS)
                     fetchLatest(prefs, assetKey, 8000);
+                android.util.Log.i("UpdateChecker", "latest=" + prefs.getInt("latest_build", 0) + " url="
+                        + prefs.getString("latest_url", "").length() + " ignored=" + prefs.getInt("ignored_build", 0));
                 activity.runOnUiThread(new Runnable() {
                     @Override public void run() {
                         try {
-                            if (activity.isFinishing() || !pending(prefs, currentBuild) || !canShow.call()) return;
+                            boolean can = canShow.call();
+                            android.util.Log.i("UpdateChecker", "pending=" + pending(prefs, currentBuild) + " canShow=" + can);
+                            if (activity.isFinishing() || !pending(prefs, currentBuild) || !can) return;
                         } catch (Exception e) { return; }
                         offer(activity, prefs, new Runnable() { @Override public void run() { } });
                     }

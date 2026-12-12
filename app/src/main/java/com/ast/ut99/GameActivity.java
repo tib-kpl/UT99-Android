@@ -80,6 +80,7 @@ public class GameActivity extends SDLActivity {
 
     /** Console menu main screen: offer a newer release over the menu, never during a match. */
     public static void ut99ShowUpdatePrompt() {
+        Log.i(TAG, "UPDATE_PROMPT requested from the menu");
         final GameActivity activity = sUt99V64ActivityRef != null ? sUt99V64ActivityRef.get() : null;
         if (activity == null) return;
         activity.runOnUiThread(new Runnable() {
