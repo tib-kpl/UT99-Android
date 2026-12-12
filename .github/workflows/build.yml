@@ -68,7 +68,7 @@ jobs:
       - name: Build both menus
         run: |
           chmod +x gradlew
-          ./gradlew --console=plain assembleNormalRelease assembleClassicRelease
+          ./gradlew --console=plain -PbuildNumber="$GITHUB_RUN_NUMBER" assembleNormalRelease assembleClassicRelease
 
       - name: Verify shared engine and assets
         run: python3 tools/check_menu_variants.py

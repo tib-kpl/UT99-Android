@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         hideSystemUi();
+        UpdateChecker.check(this, BuildConfig.BUILD_NUMBER, BuildConfig.CONSOLE_MENU ? "console-menu" : "classic-menu");
         startWhenGameStopped();
     }
 
