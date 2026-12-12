@@ -806,7 +806,13 @@ public class MainActivity extends Activity {
                 gotyInstallerThread = null;
                 getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 if (error == null) {
-                    getIntent().removeExtra("manage_game_data");
+                    // Offer the optional Tactical Ops mod once, right after the first install,
+                    // instead of going straight into the game.
+                    if (UT99Paths.tacticalOpsRoot(this) == null) {
+                        lastImportMessage = installText("Unreal Tournament est installé. Vous pouvez aussi télécharger le mod Tactical Ops ci-dessous.",
+                                "Unreal Tournament is installed. You can also download the Tactical Ops mod below.");
+                        getIntent().putExtra("manage_game_data", true);
+                    } else getIntent().removeExtra("manage_game_data");
                     continueStartup();
                 }
                 else {
