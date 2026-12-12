@@ -51,7 +51,7 @@ function DrawLogo(Canvas C, float X, float Y, float LW, float LH)
 function DrawCursor(Canvas C, float RowX, float RowY, float RowH)
 {
     local float Size, Angle, Scale, Shade;
-    Size = RowH*1.5;
+    Size = RowH*1.3;
     Angle = UIClock*4.2;
     Scale = Cos(Angle);
     Shade = 1.0;
