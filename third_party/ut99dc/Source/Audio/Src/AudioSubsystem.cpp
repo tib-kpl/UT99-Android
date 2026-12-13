@@ -650,6 +650,24 @@ void UGenericAudioSubsystem::Update( FPointRegion Region, FCoords& Coords )
 			}
 		}
 
+		// UT99_ANDROID_MUSIC_RESTART_ON_LEVEL:
+		// A level that is loaded again (the intro replaying its video, a map restart) must
+		// restart a song it shares with the previous one, as the original engine does;
+		// otherwise the music keeps its old position and drifts away from the level.
+		{
+			static ULevel* LastMusicLevel = NULL;
+			ULevel* NowLevel = Viewport->Actor->GetLevel();
+			if( NowLevel != LastMusicLevel )
+			{
+				if( LastMusicLevel && CurrentMusic && CurrentSection != 255 )
+				{
+					StopMusic();
+					CurrentSection = 255;
+				}
+				LastMusicLevel = NowLevel;
+			}
+		}
+
 		if( CurrentMusic && CurrentMusic->Handle )
 		{
 			if( WantedSection == 255 )
