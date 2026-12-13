@@ -517,6 +517,15 @@ void SDL_RemoveAudioDevice(const SDL_bool iscapture, void *handle)
         device = open_devices[device_index];
         if (device != NULL && device->handle == handle) {
             device_was_opened = SDL_TRUE;
+#ifdef __ANDROID__
+            /* Android moves the output between speaker, wired and Bluetooth routes by itself and
+             * reports the old route as removed. The opened (default-route) output must keep
+             * running: the AAudio backend reopens its stream on the new route. Disconnecting it
+             * here stopped the queue from draining and froze the game when a headset connected. */
+            if (!iscapture) {
+                break;
+            }
+#endif
             SDL_OpenedAudioDeviceDisconnected(device);
             break;
         }

@@ -69,12 +69,23 @@ static void UT99AndroidWaitForQueueSpacePerfA()
 	const Uint32 Target = (Uint32)(BufferSize * AndroidQueueDepth);
 	const INT BytesPerFrame = ((AudioFormat & AUDIO_STEREO) ? 2 : 1) * (INT)sizeof(SWORD);
 	const INT BytesPerMs = Max( 1, (AudioRate * BytesPerFrame) / 1000 );
+	// UT99_ANDROID_WAIT_CAP: never wait forever. The mixer holds the audio lock while it queues,
+	// so an output that stopped draining (route change, device error) would freeze the game.
+	// After about half a second, drop what is queued and carry on.
+	INT WaitedMs = 0;
 	for( ;; )
 	{
 		const Uint32 Queued = SDL_GetQueuedAudioSize( AndroidAudioDevice );
 		if( Queued <= Target )
 			break;
-		AudioSleep( Clamp( (INT)((Queued - Target) / (Uint32)BytesPerMs), 1, 15 ) );
+		if( WaitedMs >= 500 )
+		{
+			SDL_ClearQueuedAudio( AndroidAudioDevice );
+			break;
+		}
+		const INT SleepMs = Clamp( (INT)((Queued - Target) / (Uint32)BytesPerMs), 1, 15 );
+		AudioSleep( SleepMs );
+		WaitedMs += SleepMs;
 	}
 }
 
