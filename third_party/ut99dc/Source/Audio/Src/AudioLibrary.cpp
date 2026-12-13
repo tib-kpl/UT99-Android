@@ -380,6 +380,52 @@ static xmp_context MusicContext = NULL;
 static UBOOL       MusicPlayerStarted = 0;
 static SWORD*      MusicDecodeBuffer = NULL;
 static INT         MusicDecodeBufferBytes = 0;
+// UT99_ANDROID_MUSIC_FRESH_CONTEXT:
+// libxmp does not replay a module cleanly on a context that already ran a player (the music
+// turned to noise from the second start on, e.g. the intro played twice or a looping song).
+// Keep the module bytes and rebuild a fresh context for every start instead.
+static BYTE*       MusicModuleData = NULL;
+static INT         MusicModuleBytes = 0;
+static UBOOL       MusicContextUsed = 0;
+
+static void FreeMusicModuleData()
+{
+    if( MusicModuleData )
+    {
+        appFree( MusicModuleData );
+        MusicModuleData = NULL;
+        MusicModuleBytes = 0;
+    }
+}
+
+// Caller holds the audio lock. Returns 1 when MusicContext holds a freshly loaded module.
+static UBOOL RecreateMusicContext()
+{
+    if( !MusicModuleData || MusicModuleBytes <= 0 )
+        return 0;
+    if( MusicContext )
+    {
+        if( MusicPlayerStarted )
+        {
+            xmp_end_player( MusicContext );
+            MusicPlayerStarted = 0;
+        }
+        xmp_release_module( MusicContext );
+        xmp_free_context( MusicContext );
+        MusicContext = NULL;
+    }
+    MusicContextUsed = 0;
+    MusicContext = xmp_create_context();
+    if( !MusicContext )
+        return 0;
+    if( xmp_load_module_from_memory( MusicContext, MusicModuleData, MusicModuleBytes ) != 0 )
+    {
+        xmp_free_context( MusicContext );
+        MusicContext = NULL;
+        return 0;
+    }
+    return 1;
+}
 
 static void FreeMusicDecodeBuffer()
 {
@@ -440,6 +486,14 @@ UBOOL LoadMusic( MemChunk* LoadChunk, const TCHAR* MusicName )
         debugf( NAME_Warning, TEXT("Generic audio: libxmp failed to load music %s (err=%i)."), MusicName ? MusicName : TEXT("<unknown>"), Result );
         return 0;
     }
+    FreeMusicModuleData();
+    MusicModuleData = (BYTE*)appMalloc( LoadChunk->DataLength, TEXT("Music module copy") );
+    if( MusicModuleData )
+    {
+        appMemcpy( MusicModuleData, LoadChunk->Data, LoadChunk->DataLength );
+        MusicModuleBytes = LoadChunk->DataLength;
+    }
+    MusicContextUsed = 0;
     AUnlock;
 
     debugf( NAME_DevMusic, TEXT("Generic audio: loaded music %s (%i bytes)."), MusicName ? MusicName : TEXT("<unknown>"), LoadChunk->DataLength );
@@ -466,6 +520,8 @@ UBOOL UnloadMusic()
         MusicContext = NULL;
     }
     FreeMusicDecodeBuffer();
+    FreeMusicModuleData();
+    MusicContextUsed = 0;
     AUnlock;
 #endif
     return 1;
@@ -481,10 +537,14 @@ UBOOL StartMusic( INT Section )
         AUnlock;
         return 0;
     }
-    if( MusicPlayerStarted )
+    if( MusicPlayerStarted || MusicContextUsed )
     {
-        xmp_end_player( MusicContext );
-        MusicPlayerStarted = 0;
+        if( !RecreateMusicContext() )
+        {
+            AUnlock;
+            debugf( NAME_Warning, TEXT("Generic audio: could not rebuild the music context.") );
+            return 0;
+        }
     }
     INT Result = xmp_start_player( MusicContext, AudioRate, 0 );
     if( Result != 0 )
@@ -494,6 +554,7 @@ UBOOL StartMusic( INT Section )
         return 0;
     }
     MusicPlayerStarted = 1;
+    MusicContextUsed = 1;
     if( Section != 255 )
         xmp_set_position( MusicContext, Section );
     AUnlock;
@@ -563,11 +624,13 @@ void MixMusicIntoBuffer()
     {
         // Match the working Unreal Android path behaviour closely but keep looping
         // for UT menu/level music: restart the player and decode the next block.
-        xmp_end_player( MusicContext );
-        MusicPlayerStarted = 0;
-        if( xmp_start_player( MusicContext, AudioRate, 0 ) != 0 )
+        if( !RecreateMusicContext() || xmp_start_player( MusicContext, AudioRate, 0 ) != 0 )
+        {
+            MusicPlayerStarted = 0;
             return;
+        }
         MusicPlayerStarted = 1;
+        MusicContextUsed = 1;
         Result = xmp_play_buffer( MusicContext, MusicDecodeBuffer, DecodeBytes, 0 );
         if( Result != 0 )
             return;
