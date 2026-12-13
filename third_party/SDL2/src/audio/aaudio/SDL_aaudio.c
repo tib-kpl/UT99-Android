@@ -82,6 +82,24 @@ void aaudio_errorCallback(AAudioStream *stream, void *userData, aaudio_result_t 
 
 #define LIB_AAUDIO_SO "libaaudio.so"
 
+/* Cap how much audio the stream itself may hold ahead of the speaker. In callback mode Android
+ * fills the whole stream buffer (6230 frames, ~280 ms here) with whatever the callback hands over,
+ * so without a cap every sound waits behind that. Start at three bursts and widen by one burst
+ * whenever the device under-runs. Call with the stream lock held. */
+static void aaudio_TuneBuffer(AAudioStream *stream, int grow)
+{
+    int32_t burst = ctx.AAudioStream_getFramesPerBurst(stream);
+    int32_t capacity = ctx.AAudioStream_getBufferCapacityInFrames(stream);
+    int32_t current = ctx.AAudioStream_getBufferSizeInFrames(stream);
+    int32_t wanted = grow ? current + burst : 3 * burst;
+    if (burst <= 0) return;
+    if (wanted > capacity) wanted = capacity;
+    if (wanted != current) {
+        aaudio_result_t res = ctx.AAudioStream_setBufferSizeInFrames(stream, wanted);
+        SDL_Log("aaudio: buffer %d -> %d frames (burst %d, capacity %d, result %d)", (int)current, (int)wanted, (int)burst, (int)capacity, (int)res);
+    }
+}
+
 /* AAudio data callback (real-time thread): hand over what the SDL audio thread produced, silence
  * for the rest. No locks, no allocation. */
 static aaudio_data_callback_result_t aaudio_dataCallback(AAudioStream *stream, void *userData, void *audioData, int32_t numFrames)
@@ -201,6 +219,7 @@ static int aaudio_OpenDevice(_THIS, const char *devname)
                 (int)burst, (int)ctx.AAudioStream_getBufferSizeInFrames(private->stream),
                 (int)ctx.AAudioStream_getBufferCapacityInFrames(private->stream),
                 (int)ctx.AAudioStream_getSampleRate(private->stream));
+        aaudio_TuneBuffer(private->stream, 0);
     }
     this->spec.freq = ctx.AAudioStream_getSampleRate(private->stream);
     this->spec.channels = ctx.AAudioStream_getChannelCount(private->stream);
@@ -320,6 +339,7 @@ static int aaudio_ReopenOutput(_THIS)
         ctx.AAudioStream_close(stream);
         return -1;
     }
+    aaudio_TuneBuffer(stream, 0);
     private->stream = stream;
     return 0;
 }
@@ -365,6 +385,9 @@ static void aaudio_PlayDevice(_THIS)
                 if (private->limitFrames + (int)this->spec.samples <= private->ringFrames) {
                     private->limitFrames += (int)this->spec.samples;
                 }
+                STREAM_LOCK();
+                if (private->stream) aaudio_TuneBuffer(private->stream, 1);
+                STREAM_UNLOCK();
             }
         }
 
