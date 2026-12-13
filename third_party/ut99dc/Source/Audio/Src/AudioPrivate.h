@@ -16,3 +16,13 @@
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
+
+
+// UT99_ANDROID_AUDIO_TRACE: audio lifecycle events in logcat (tag UT99Audio).
+#if defined(__ANDROID__)
+#include <android/log.h>
+#include <pthread.h>
+#define AULOG(...) __android_log_print( ANDROID_LOG_INFO, "UT99Audio", __VA_ARGS__ )
+#else
+#define AULOG(...) ((void)0)
+#endif

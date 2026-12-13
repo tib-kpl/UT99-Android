@@ -23,6 +23,7 @@ Revision history:
 
 void* DoSound(void* Arguments)
 {
+	AULOG("DoSound thread start self=%lu", (unsigned long)pthread_self());
 	// Allocate the mixing buffer.
 	ALock;
 	MixBuffer = appMalloc(BufferSize, TEXT("Mixing Buffer"));

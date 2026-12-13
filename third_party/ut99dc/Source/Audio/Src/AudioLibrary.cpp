@@ -73,6 +73,7 @@ UBOOL AudioInit( DWORD Rate, INT OutputMode, INT Latency )
 	// Create the mixing thread.
 	AudioPaused = 1;
 	CreateAudioThread(&MixingThread, DoSound);
+	AULOG("AudioInit: mixing thread created rate=%d", (int)Rate);
 	
 	AudioInitialized = 1;
 	return 1;
@@ -91,6 +92,7 @@ UBOOL AudioReinit( DWORD Rate, INT OutputMode, INT Latency )
 // Stop the audio system.
 UBOOL AudioShutdown()
 {
+	AULOG("AudioShutdown");
 	AudioInitialized = 0;
 	DestroyAudioThread(&MixingThread);	
 	CloseAudio();
@@ -125,6 +127,7 @@ UBOOL AudioStartOutput( DWORD Rate, INT OutputMode, INT Latency )
 {
 	CheckAudioLib(0);
 
+	AULOG("AudioStartOutput");
 	ALock;	
 	UBOOL Result = AudioReinit( Rate, OutputMode, Latency );
 	AudioPaused = Result ? 0 : 1;
@@ -135,6 +138,7 @@ UBOOL AudioStartOutput( DWORD Rate, INT OutputMode, INT Latency )
 // Stop [Pause] all playing audio.
 UBOOL AudioStopOutput()
 {
+	AULOG("AudioStopOutput");
 	ALock;
 	AudioPaused = 1;
 	for (INT i=0; i<AUDIO_TOTALVOICES; i++)
@@ -456,6 +460,7 @@ UBOOL LoadMusic( MemChunk* LoadChunk, const TCHAR* MusicName )
     if( !LoadChunk || !LoadChunk->Data || !LoadChunk->DataLength )
         return 0;
 
+    AULOG("LoadMusic (%d bytes)", (int)LoadChunk->DataLength);
     ALock;
     if( MusicContext )
     {
@@ -507,6 +512,7 @@ UBOOL LoadMusic( MemChunk* LoadChunk, const TCHAR* MusicName )
 UBOOL UnloadMusic()
 {
 #if GENERIC_AUDIO_WITH_LIBXMP
+    AULOG("UnloadMusic");
     ALock;
     if( MusicContext )
     {
@@ -531,6 +537,7 @@ UBOOL StartMusic( INT Section )
 {
 #if GENERIC_AUDIO_WITH_LIBXMP
     CheckAudioLib(0);
+    AULOG("StartMusic section=%d ctx=%p started=%d used=%d", (int)Section, (void*)MusicContext, (int)MusicPlayerStarted, (int)MusicContextUsed);
     ALock;
     if( !MusicContext )
     {
@@ -567,6 +574,7 @@ UBOOL StartMusic( INT Section )
 UBOOL StopMusic()
 {
 #if GENERIC_AUDIO_WITH_LIBXMP
+    AULOG("StopMusic");
     ALock;
     if( MusicContext && MusicPlayerStarted )
     {
@@ -624,6 +632,7 @@ void MixMusicIntoBuffer()
     {
         // Match the working Unreal Android path behaviour closely but keep looping
         // for UT menu/level music: restart the player and decode the next block.
+        AULOG("music ended (xmp result=%d): restarting", (int)Result);
         if( !RecreateMusicContext() || xmp_start_player( MusicContext, AudioRate, 0 ) != 0 )
         {
             MusicPlayerStarted = 0;
