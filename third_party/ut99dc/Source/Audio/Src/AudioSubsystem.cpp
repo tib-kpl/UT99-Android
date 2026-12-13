@@ -655,17 +655,21 @@ void UGenericAudioSubsystem::Update( FPointRegion Region, FCoords& Coords )
 		// restart a song it shares with the previous one, as the original engine does;
 		// otherwise the music keeps its old position and drifts away from the level.
 		{
+			// A reloaded level may reuse the old one's address, so also watch its clock restart.
 			static ULevel* LastMusicLevel = NULL;
+			static FLOAT   LastLevelTime = 0.f;
 			ULevel* NowLevel = Viewport->Actor->GetLevel();
-			if( NowLevel != LastMusicLevel )
+			FLOAT NowTime = Viewport->Actor->Level ? Viewport->Actor->Level->TimeSeconds : 0.f;
+			if( NowLevel != LastMusicLevel || NowTime + 1.f < LastLevelTime )
 			{
-				if( LastMusicLevel && CurrentMusic && CurrentSection != 255 )
+				if( CurrentMusic && CurrentSection != 255 )
 				{
 					StopMusic();
 					CurrentSection = 255;
 				}
 				LastMusicLevel = NowLevel;
 			}
+			LastLevelTime = NowTime;
 		}
 
 		if( CurrentMusic && CurrentMusic->Handle )
