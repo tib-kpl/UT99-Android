@@ -82,6 +82,36 @@ void aaudio_errorCallback(AAudioStream *stream, void *userData, aaudio_result_t 
 
 #define LIB_AAUDIO_SO "libaaudio.so"
 
+/* AAudio data callback (real-time thread): hand over what the SDL audio thread produced, silence
+ * for the rest. No locks, no allocation. */
+static aaudio_data_callback_result_t aaudio_dataCallback(AAudioStream *stream, void *userData, void *audioData, int32_t numFrames)
+{
+    struct SDL_PrivateAudioData *p = (struct SDL_PrivateAudioData *)userData;
+    const int fs = p->frame_size;
+    Uint32 w = (Uint32)SDL_AtomicGet(&p->ringWrite);
+    Uint32 r = (Uint32)SDL_AtomicGet(&p->ringRead);
+    int32_t avail = (int32_t)(w - r);
+    int32_t n = avail < numFrames ? avail : numFrames;
+    Uint8 *out = (Uint8 *)audioData;
+    (void)stream;
+
+    if (n > 0) {
+        int32_t start = (int32_t)(r % (Uint32)p->ringFrames);
+        int32_t first = p->ringFrames - start;
+        if (first > n) first = n;
+        SDL_memcpy(out, p->ring + (size_t)start * fs, (size_t)first * fs);
+        if (n > first) SDL_memcpy(out + (size_t)first * fs, p->ring, (size_t)(n - first) * fs);
+        SDL_AtomicSet(&p->ringRead, (int)(r + (Uint32)n));
+        SDL_AtomicSet(&p->primed, 1);
+    }
+    if (n < numFrames) {
+        SDL_memset(out + (size_t)n * fs, 0, (size_t)(numFrames - n) * fs);
+        if (SDL_AtomicGet(&p->primed)) SDL_AtomicAdd(&p->underruns, 1);
+    }
+    return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
+
 static int aaudio_OpenDevice(_THIS, const char *devname)
 {
     struct SDL_PrivateAudioData *private;
@@ -114,7 +144,6 @@ static int aaudio_OpenDevice(_THIS, const char *devname)
         return SDL_OutOfMemory();
     }
     private = this->hidden;
-    private->targetMs = 60;
 
     ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, this->spec.freq);
     ctx.AAudioStreamBuilder_setChannelCount(ctx.builder, this->spec.channels);
@@ -140,6 +169,21 @@ static int aaudio_OpenDevice(_THIS, const char *devname)
     ctx.AAudioStreamBuilder_setErrorCallback(ctx.builder, aaudio_errorCallback, private);
     /* Games want the shortest path; on a Bluetooth route this is simply ignored by the system. */
     ctx.AAudioStreamBuilder_setPerformanceMode(ctx.builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    if (iscapture) {
+        ctx.AAudioStreamBuilder_setDataCallback(ctx.builder, NULL, NULL); /* capture keeps blocking reads */
+    } else {
+        /* The callback needs the frame size and the ring before the first call. */
+        int bytes = (this->spec.format == AUDIO_S16SYS) ? 2 : 4;
+        int unit = this->spec.samples > 0 ? this->spec.samples : 1024;
+        private->frame_size = this->spec.channels * bytes;
+        private->ringFrames = unit * 12;
+        private->limitFrames = unit * 2;
+        private->ring = (Uint8 *)SDL_calloc((size_t)private->ringFrames, private->frame_size);
+        if (private->ring == NULL) {
+            return SDL_OutOfMemory();
+        }
+        ctx.AAudioStreamBuilder_setDataCallback(ctx.builder, aaudio_dataCallback, private);
+    }
 
     LOGI("AAudio Try to open %u hz %u bit chan %u %s samples %u",
          this->spec.freq, SDL_AUDIO_BITSIZE(this->spec.format),
@@ -230,6 +274,7 @@ static void aaudio_CloseDevice(_THIS)
     }
 
     SDL_free(this->hidden->mixbuf);
+    SDL_free(this->hidden->ring);
     SDL_free(this->hidden);
 }
 
@@ -253,6 +298,10 @@ static int aaudio_ReopenOutput(_THIS)
         private->stream = NULL;
     }
     private->disconnected = 0;
+    /* The old stream is closed, so no callback is running: start the ring over. */
+    SDL_AtomicSet(&private->ringWrite, 0);
+    SDL_AtomicSet(&private->ringRead, 0);
+    SDL_AtomicSet(&private->primed, 0);
 
     ctx.AAudioStreamBuilder_setDeviceId(ctx.builder, 0 /* AAUDIO_UNSPECIFIED: default route */);
     ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, this->spec.freq);
@@ -260,6 +309,7 @@ static int aaudio_ReopenOutput(_THIS)
     ctx.AAudioStreamBuilder_setDirection(ctx.builder, AAUDIO_DIRECTION_OUTPUT);
     ctx.AAudioStreamBuilder_setFormat(ctx.builder, this->spec.format == AUDIO_S16SYS ? AAUDIO_FORMAT_PCM_I16 : AAUDIO_FORMAT_PCM_FLOAT);
     ctx.AAudioStreamBuilder_setErrorCallback(ctx.builder, aaudio_errorCallback, private);
+    ctx.AAudioStreamBuilder_setDataCallback(ctx.builder, aaudio_dataCallback, private);
 
     res = ctx.AAudioStreamBuilder_openStream(ctx.builder, &stream);
     if (res != AAUDIO_OK) {
@@ -279,77 +329,76 @@ static void aaudio_PlayDevice(_THIS)
     struct SDL_PrivateAudioData *private = this->hidden;
     const Uint8 *src = private->mixbuf;
     int32_t frames = private->mixlen / private->frame_size;
+    const int fs = private->frame_size;
     int stalledMs = 0;
+    Uint32 lastRead = (Uint32)SDL_AtomicGet(&private->ringRead);
+    int seenUnderruns = SDL_AtomicGet(&private->underruns);
 
     while (frames > 0 && SDL_AtomicGet(&this->enabled)) {
-        aaudio_result_t res = 0;
         int failed = 0;
-        int wait = 0;
 
-        /* The lock is held only for a non-blocking write: the game thread also takes it (pause,
-         * resume, broken-state detection) and a mutex is not fair, so waiting for the device
-         * must happen outside of it. */
-        STREAM_LOCK();
+        /* Rebuilding the stream is the only thing that needs the lock here; the ring itself is
+         * lock-free, so the game thread (pause/resume/state checks) is never held up by audio. */
         if (private->disconnected || private->stream == NULL) {
-            if (aaudio_ReopenOutput(this) < 0) {
-                failed = 1;
+            STREAM_LOCK();
+            if (private->disconnected || private->stream == NULL) {
+                if (aaudio_ReopenOutput(this) < 0) {
+                    failed = 1;
+                }
+            }
+            STREAM_UNLOCK();
+            lastRead = (Uint32)SDL_AtomicGet(&private->ringRead);
+            seenUnderruns = SDL_AtomicGet(&private->underruns);
+            if (failed) {
+                /* No output right now: drop this buffer and try again with the next one. */
+                SDL_Delay(50);
+                return;
             }
         }
-        if (!failed) {
-            /* Keep the stream's buffer only partly filled. SDL drains the game's queue as fast as
-             * the stream accepts data, and without a limit the stream's whole buffer (~280 ms on
-             * this path) sits full, which is pure delay between the game and the speaker/headset.
-             * Under-runs make the limit grow, so a slow route (Bluetooth) settles at what it needs. */
-            int32_t xruns = ctx.AAudioStream_getXRunCount(private->stream);
-            if (xruns > private->lastXRuns) {
-                private->targetMs += 20 * (xruns - private->lastXRuns);
-                if (private->targetMs > 240) private->targetMs = 240;
-            }
-            private->lastXRuns = xruns;
-            {
-                int64_t fill = ctx.AAudioStream_getFramesWritten(private->stream) - ctx.AAudioStream_getFramesRead(private->stream);
-                int64_t target = (int64_t)this->spec.freq * private->targetMs / 1000;
-                int64_t room = target - fill;
-                if (room <= 0) {
-                    wait = 1;
-                } else {
-                    int32_t n = frames < room ? frames : (int32_t)room;
-                    res = ctx.AAudioStream_write(private->stream, src, n, 0);
-                    if (res < 0) {
-                        LOGI("%s : %s", __func__, ctx.AAudio_convertResultToText(res));
-                        private->disconnected = 1; /* any write error: rebuild the stream */
-                    }
+
+        /* Under-runs mean the ring is kept too short for this route (Bluetooth needs more):
+         * allow it to fill further, one SDL buffer at a time, up to its capacity. */
+        {
+            int now = SDL_AtomicGet(&private->underruns);
+            if (now != seenUnderruns) {
+                seenUnderruns = now;
+                if (private->limitFrames + (int)this->spec.samples <= private->ringFrames) {
+                    private->limitFrames += (int)this->spec.samples;
                 }
             }
         }
-        STREAM_UNLOCK();
 
-        if (failed) {
-            /* No output right now: drop this buffer and try again with the next one. */
-            SDL_Delay(50);
-            return;
-        }
-        if (res > 0) {
-            src += (size_t)res * private->frame_size;
-            frames -= res;
-            stalledMs = 0;
-            continue;
-        }
-
-        /* Buffer full, at its fill limit, or an error: wait a little, outside the lock. A stream
-         * that consumes nothing for about half a second is rebuilt. */
-        SDL_Delay(2);
-        if (!wait) {
-            stalledMs += 2;
-        } else {
-            /* At the limit the device is draining; only a frozen read position counts as a stall. */
-            STREAM_LOCK();
-            if (private->stream) {
-                static int64_t lastRead = -1;
-                int64_t now = ctx.AAudioStream_getFramesRead(private->stream);
-                if (now == lastRead) stalledMs += 2; else { stalledMs = 0; lastRead = now; }
+        {
+            Uint32 w = (Uint32)SDL_AtomicGet(&private->ringWrite);
+            Uint32 r = (Uint32)SDL_AtomicGet(&private->ringRead);
+            int32_t fill = (int32_t)(w - r);
+            int32_t room = private->limitFrames - fill;
+            if (room > 0) {
+                int32_t n = frames < room ? frames : room;
+                int32_t start = (int32_t)(w % (Uint32)private->ringFrames);
+                int32_t first = private->ringFrames - start;
+                if (first > n) first = n;
+                SDL_memcpy(private->ring + (size_t)start * fs, src, (size_t)first * fs);
+                if (n > first) SDL_memcpy(private->ring, src + (size_t)first * fs, (size_t)(n - first) * fs);
+                SDL_AtomicSet(&private->ringWrite, (int)(w + (Uint32)n));
+                src += (size_t)n * fs;
+                frames -= n;
+                stalledMs = 0;
+                continue;
             }
-            STREAM_UNLOCK();
+        }
+
+        /* Ring at its limit: wait for the device to drain it. A device that stops reading for
+         * about half a second is rebuilt. */
+        SDL_Delay(2);
+        {
+            Uint32 r = (Uint32)SDL_AtomicGet(&private->ringRead);
+            if (r == lastRead) {
+                stalledMs += 2;
+            } else {
+                lastRead = r;
+                stalledMs = 0;
+            }
         }
         if (stalledMs >= 500) {
             private->disconnected = 1;

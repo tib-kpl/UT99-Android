@@ -45,9 +45,17 @@ struct SDL_PrivateAudioData
     /* Set by the error callback when the output route went away (Bluetooth, USB, ...) */
     volatile int disconnected;
 
-    /* Output fill limit (see aaudio_PlayDevice) */
-    int targetMs;
-    int32_t lastXRuns;
+    /* Output ring between the SDL audio thread (producer) and AAudio's data callback (consumer).
+     * The stream runs in callback mode: that is what lets Android give it the low-latency path
+     * (a blocking-write stream is refused the fast path and gets ~280 ms of buffering). The
+     * counters only ever grow and are compared as unsigned values. */
+    Uint8 *ring;
+    int ringFrames;          /* capacity */
+    int limitFrames;         /* how full the producer may keep the ring; grows on under-runs */
+    SDL_atomic_t ringWrite;
+    SDL_atomic_t ringRead;
+    SDL_atomic_t underruns;
+    SDL_atomic_t primed;
 };
 
 void aaudio_ResumeDevices(void);
