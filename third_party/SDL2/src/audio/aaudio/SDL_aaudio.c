@@ -115,7 +115,10 @@ static int aaudio_OpenDevice(_THIS, const char *devname)
     }
     private = this->hidden;
 
-    ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, this->spec.freq);
+    /* Output: let the system pick its native rate. A stream at any other rate (22050 Hz here) goes
+     * through a path with ~280 ms of buffering; at the native rate the low-latency path is used.
+     * SDL converts from the application's rate when it differs from what we report back. */
+    ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, iscapture ? this->spec.freq : 0);
     ctx.AAudioStreamBuilder_setChannelCount(ctx.builder, this->spec.channels);
     if(devname != NULL) {
         int aaudio_device_id = SDL_atoi(devname);
@@ -254,7 +257,7 @@ static int aaudio_ReopenOutput(_THIS)
     private->disconnected = 0;
 
     ctx.AAudioStreamBuilder_setDeviceId(ctx.builder, 0 /* AAUDIO_UNSPECIFIED: default route */);
-    ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, this->spec.freq);
+    ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, 0); /* native rate, see aaudio_OpenDevice */
     ctx.AAudioStreamBuilder_setChannelCount(ctx.builder, this->spec.channels);
     ctx.AAudioStreamBuilder_setDirection(ctx.builder, AAUDIO_DIRECTION_OUTPUT);
     ctx.AAudioStreamBuilder_setFormat(ctx.builder, this->spec.format == AUDIO_S16SYS ? AAUDIO_FORMAT_PCM_I16 : AAUDIO_FORMAT_PCM_FLOAT);
