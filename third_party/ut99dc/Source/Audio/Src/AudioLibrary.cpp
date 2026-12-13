@@ -645,6 +645,21 @@ void MixMusicIntoBuffer()
             return;
     }
 
+    {
+        // UT99_ANDROID_AUDIO_TRACE: music clock against the wall clock, every ~5 s.
+        static INT Mixed = 0;
+        static INT Ctx = 0;
+        Mixed += Frames;
+        if( Mixed >= (INT)AudioRate * 5 )
+        {
+            struct xmp_frame_info Fi;
+            xmp_get_frame_info( MusicContext, &Fi );
+            AULOG("music t=%dms/%dms loop=%d pos=%d mixedSec=%d wall=%.3f rate=%d buf=%d",
+                Fi.time, Fi.total_time, Fi.loop_count, Fi.pos, Mixed/(INT)AudioRate, (double)appSeconds(), (int)AudioRate, (int)BufferSize);
+            Mixed = 0; (void)Ctx;
+        }
+    }
+
     SWORD* Dst = (SWORD*)MixBuffer;
     INT VolumeAdjust = Clamp( MusicVolume * 2, AUDIO_MINVOLUME, AUDIO_MAXVOLUME );
     for( INT i=0; i<Frames; i++ )
