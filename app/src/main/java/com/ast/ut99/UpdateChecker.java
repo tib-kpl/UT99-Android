@@ -58,7 +58,8 @@ final class UpdateChecker {
         final SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         if (pending(prefs, currentBuild)) { offer(activity, prefs, once); return; }
         if (System.currentTimeMillis() - prefs.getLong("last_check", 0L) < CHECK_INTERVAL_MS) { once.run(); return; }
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(once, 4000);
+        final android.os.Handler timeout = new android.os.Handler(android.os.Looper.getMainLooper());
+        timeout.postDelayed(once, 4000);
         new Thread(new Runnable() {
             @Override public void run() {
                 fetchLatest(prefs, assetKey, 3000);
@@ -66,8 +67,11 @@ final class UpdateChecker {
                     @Override public void run() {
                         synchronized (done) { if (done[0]) return; }
                         if (activity.isFinishing()) { once.run(); return; }
-                        if (pending(prefs, currentBuild)) offer(activity, prefs, once);
-                        else once.run();
+                        if (pending(prefs, currentBuild)) {
+                            // The answer decides when to go on: the slow-network timeout must not start the game under the dialog.
+                            timeout.removeCallbacks(once);
+                            offer(activity, prefs, once);
+                        } else once.run();
                     }
                 });
             }
