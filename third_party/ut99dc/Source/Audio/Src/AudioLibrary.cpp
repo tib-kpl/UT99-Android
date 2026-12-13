@@ -627,7 +627,9 @@ void MixMusicIntoBuffer()
     if( !MusicDecodeBuffer )
         return;
 
+    DOUBLE DecodeStart = appSeconds();
     INT Result = xmp_play_buffer( MusicContext, MusicDecodeBuffer, DecodeBytes, 0 );
+    DOUBLE DecodeSeconds = appSeconds() - DecodeStart;
     if( Result != 0 )
     {
         // Match the working Unreal Android path behaviour closely but keep looping
@@ -646,17 +648,18 @@ void MixMusicIntoBuffer()
     }
 
     {
-        // UT99_ANDROID_AUDIO_TRACE: music clock against the wall clock, every ~5 s.
+        // UT99_ANDROID_AUDIO_TRACE: decode time per buffer and music clock, every ~5 s.
         static INT Mixed = 0;
-        static INT Ctx = 0;
+        static DOUBLE MaxDecode = 0.0;
+        static INT Slow = 0;
+        MaxDecode = Max( MaxDecode, DecodeSeconds );
+        if( DecodeSeconds * (DOUBLE)AudioRate > (DOUBLE)Frames ) Slow++;
         Mixed += Frames;
         if( Mixed >= (INT)AudioRate * 5 )
         {
-            struct xmp_frame_info Fi;
-            xmp_get_frame_info( MusicContext, &Fi );
-            AULOG("music t=%dms/%dms loop=%d pos=%d mixedSec=%d wall=%.3f rate=%d buf=%d",
-                Fi.time, Fi.total_time, Fi.loop_count, Fi.pos, Mixed/(INT)AudioRate, (double)appSeconds(), (int)AudioRate, (int)BufferSize);
-            Mixed = 0; (void)Ctx;
+            AULOG("music mixedSec=%d wall=%.3f maxDecode=%.1fms bufMs=%d slowBuffers=%d",
+                Mixed/(INT)AudioRate, (double)appSeconds(), MaxDecode*1000.0, (Frames*1000)/(INT)AudioRate, Slow);
+            Mixed = 0; MaxDecode = 0.0; Slow = 0;
         }
     }
 

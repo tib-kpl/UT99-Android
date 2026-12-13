@@ -215,6 +215,7 @@ void PlayAudio()
 			debugf( NAME_Init, TEXT("Android SDL audio: underrun, queue depth now %i buffers."), AndroidQueueDepth );
 		}
 		AndroidLastUnderrunTick = Now;
+		AULOG("underrun: queue empty, depth=%d bufBytes=%d", (int)AndroidQueueDepth, (int)BufferSize);
 	}
 	if( Queued > (Uint32)(BufferSize * (AndroidQueueDepth + 6)) )
 	{
