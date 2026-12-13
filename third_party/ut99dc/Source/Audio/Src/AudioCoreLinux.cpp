@@ -52,13 +52,21 @@ void* GetAudioBuffer()
 
 static SDL_AudioDeviceID AndroidAudioDevice = 0;
 
+// UT99_ANDROID_BT_ADAPTIVE_QUEUE:
+// Number of mixed buffers kept queued ahead of the device. Starts at two (lowest latency) and
+// grows after real underruns, which is what a Bluetooth route (bursty, larger device buffers)
+// causes; wired and built-in outputs never underrun and keep the short queue.
+static INT AndroidQueueDepth = 2;
+static UBOOL AndroidQueueStarted = 0;
+static Uint32 AndroidLastUnderrunTick = 0;
+
 // UT99_ANDROID_PERF_A_AUDIO_WAIT:
 // Wait until at most two mixed buffers remain queued. Sleep for roughly the
 // time the surplus needs to play out instead of waking up every millisecond
 // (about a thousand wake-ups and SDL device locks per second on OUYA).
 static void UT99AndroidWaitForQueueSpacePerfA()
 {
-	const Uint32 Target = (Uint32)(BufferSize * 2);
+	const Uint32 Target = (Uint32)(BufferSize * AndroidQueueDepth);
 	const INT BytesPerFrame = ((AudioFormat & AUDIO_STEREO) ? 2 : 1) * (INT)sizeof(SWORD);
 	const INT BytesPerMs = Max( 1, (AudioRate * BytesPerFrame) / 1000 );
 	for( ;; )
@@ -144,6 +152,7 @@ INT OpenAudio( DWORD Rate, INT OutputMode, INT Latency )
 
 	SDL_ClearQueuedAudio( AndroidAudioDevice );
 	SDL_PauseAudioDevice( AndroidAudioDevice, 0 );
+	AndroidQueueStarted = 0;
 	AudioDevice = 1;
 
 	debugf( NAME_Init, TEXT("Android SDL audio opened: %i Hz, %i channel(s), %i samples, %i bytes."), AudioRate, Have.channels, Have.samples, BufferSize );
@@ -193,7 +202,21 @@ void PlayAudio()
 		return;
 
 	Uint32 Queued = SDL_GetQueuedAudioSize( AndroidAudioDevice );
-	if( Queued > (Uint32)(BufferSize * 8) )
+	if( Queued == 0 && AndroidQueueStarted )
+	{
+		// The device ran dry before the mixer delivered: queue deeper (at most ~150 ms ahead).
+		const Uint32 Now = SDL_GetTicks();
+		const INT BytesPerFrame = ((AudioFormat & AUDIO_STEREO) ? 2 : 1) * (INT)sizeof(SWORD);
+		const INT BufferMs = Max( 1, (BufferSize * 1000) / Max( 1, AudioRate * BytesPerFrame ) );
+		const INT MaxDepth = Clamp( 150 / BufferMs, 2, 8 );
+		if( Now - AndroidLastUnderrunTick > 300 && AndroidQueueDepth < MaxDepth )
+		{
+			AndroidQueueDepth++;
+			debugf( NAME_Init, TEXT("Android SDL audio: underrun, queue depth now %i buffers."), AndroidQueueDepth );
+		}
+		AndroidLastUnderrunTick = Now;
+	}
+	if( Queued > (Uint32)(BufferSize * (AndroidQueueDepth + 6)) )
 	{
 		// Drop stale queued audio rather than letting OUYA drift 1-2 seconds behind.
 		SDL_ClearQueuedAudio( AndroidAudioDevice );
@@ -205,6 +228,8 @@ void PlayAudio()
 
 	if( SDL_QueueAudio( AndroidAudioDevice, AudioBuffer, BufferSize ) != 0 )
 		debugf( NAME_Init, TEXT("Android SDL audio: SDL_QueueAudio failed: %s"), appFromAnsi(SDL_GetError()) );
+	else
+		AndroidQueueStarted = 1;
 }
 
 #else

@@ -24,6 +24,7 @@
 
 #include "SDL_audio.h"
 #include "SDL_loadso.h"
+#include "SDL_timer.h"
 #include "../SDL_audio_c.h"
 #include "../../core/android/SDL_android.h"
 #include "SDL_aaudio.h"
@@ -66,6 +67,9 @@ void aaudio_errorCallback(AAudioStream *stream, void *userData, aaudio_result_t 
 void aaudio_errorCallback(AAudioStream *stream, void *userData, aaudio_result_t error)
 {
     LOGI("SDL aaudio_errorCallback: %d - %s", error, ctx.AAudio_convertResultToText(error));
+    if (error == AAUDIO_ERROR_DISCONNECTED && userData != NULL) {
+        ((struct SDL_PrivateAudioData *)userData)->disconnected = 1;
+    }
 }
 
 #define LIB_AAUDIO_SO "libaaudio.so"
@@ -211,29 +215,83 @@ static Uint8 *aaudio_GetDeviceBuf(_THIS)
     return private->mixbuf;
 }
 
+/* The output route changed (headset connected or removed): AAudio closes the stream on us.
+ * Open a new one on the current default output with the same format so playback follows
+ * the route instead of staying silent. Returns 0 on success. */
+static int aaudio_ReopenOutput(_THIS)
+{
+    struct SDL_PrivateAudioData *private = this->hidden;
+    AAudioStream *stream = NULL;
+    aaudio_result_t res;
+
+    if (private->stream) {
+        ctx.AAudioStream_close(private->stream);
+        private->stream = NULL;
+    }
+    private->disconnected = 0;
+
+    ctx.AAudioStreamBuilder_setDeviceId(ctx.builder, 0 /* AAUDIO_UNSPECIFIED: default route */);
+    ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, this->spec.freq);
+    ctx.AAudioStreamBuilder_setChannelCount(ctx.builder, this->spec.channels);
+    ctx.AAudioStreamBuilder_setDirection(ctx.builder, AAUDIO_DIRECTION_OUTPUT);
+    ctx.AAudioStreamBuilder_setFormat(ctx.builder, this->spec.format == AUDIO_S16SYS ? AAUDIO_FORMAT_PCM_I16 : AAUDIO_FORMAT_PCM_FLOAT);
+    ctx.AAudioStreamBuilder_setErrorCallback(ctx.builder, aaudio_errorCallback, private);
+
+    res = ctx.AAudioStreamBuilder_openStream(ctx.builder, &stream);
+    if (res != AAUDIO_OK) {
+        return -1;
+    }
+    res = ctx.AAudioStream_requestStart(stream);
+    if (res != AAUDIO_OK) {
+        ctx.AAudioStream_close(stream);
+        return -1;
+    }
+    private->stream = stream;
+    return 0;
+}
+
 static void aaudio_PlayDevice(_THIS)
 {
     struct SDL_PrivateAudioData *private = this->hidden;
-    aaudio_result_t res;
-    int64_t timeoutNanoseconds = 1 * 1000 * 1000; /* 8 ms */
-    res = ctx.AAudioStream_write(private->stream, private->mixbuf, private->mixlen / private->frame_size, timeoutNanoseconds);
-    if (res < 0) {
-        LOGI("%s : %s", __func__, ctx.AAudio_convertResultToText(res));
-    } else {
-        LOGI("SDL AAudio play: %d frames, wanted:%d frames", (int)res, private->mixlen / private->frame_size);
-    }
+    const Uint8 *src = private->mixbuf;
+    int32_t frames = private->mixlen / private->frame_size;
+    int stalled = 0;
 
-#if 0
-    /* Log under-run count */
-    {
-        static int prev = 0;
-        int32_t cnt = ctx.AAudioStream_getXRunCount(private->stream);
-        if (cnt != prev) {
-            SDL_Log("AAudio underrun: %d - total: %d", cnt - prev, cnt);
-            prev = cnt;
+    while (frames > 0 && SDL_AtomicGet(&this->enabled)) {
+        aaudio_result_t res;
+
+        if (private->disconnected || private->stream == NULL) {
+            if (aaudio_ReopenOutput(this) < 0) {
+                /* No output right now: drop this buffer and try again with the next one. */
+                SDL_Delay(50);
+                return;
+            }
         }
+
+        /* Write all of it: a slow route (Bluetooth) takes only part of the buffer per call,
+         * and dropping the rest is what made the sound stutter. */
+        res = ctx.AAudioStream_write(private->stream, src, frames, 20 * 1000 * 1000 /* 20 ms */);
+        if (res < 0) {
+            LOGI("%s : %s", __func__, ctx.AAudio_convertResultToText(res));
+            private->disconnected = 1; /* any write error: rebuild the stream */
+            if (++stalled > 3) {
+                SDL_Delay(50);
+                return;
+            }
+            continue;
+        }
+        if (res == 0) {
+            /* Nothing accepted for 20 ms; a stream that stays stuck for ~0.5 s is rebuilt. */
+            if (++stalled >= 25) {
+                private->disconnected = 1;
+                stalled = 0;
+            }
+            continue;
+        }
+        stalled = 0;
+        src += (size_t)res * private->frame_size;
+        frames -= res;
     }
-#endif
 }
 
 static int aaudio_CaptureFromDevice(_THIS, void *buffer, int buflen)

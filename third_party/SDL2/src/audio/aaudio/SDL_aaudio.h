@@ -41,6 +41,9 @@ struct SDL_PrivateAudioData
 
     /* Resume device if it was paused automatically */
     int resume;
+
+    /* Set by the error callback when the output route went away (Bluetooth, USB, ...) */
+    volatile int disconnected;
 };
 
 void aaudio_ResumeDevices(void);
