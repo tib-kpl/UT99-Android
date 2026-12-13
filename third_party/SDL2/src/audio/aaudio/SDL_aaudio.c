@@ -137,6 +137,8 @@ static int aaudio_OpenDevice(_THIS, const char *devname)
     }
 
     ctx.AAudioStreamBuilder_setErrorCallback(ctx.builder, aaudio_errorCallback, private);
+    /* Games want the shortest path; on a Bluetooth route this is simply ignored by the system. */
+    ctx.AAudioStreamBuilder_setPerformanceMode(ctx.builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
 
     LOGI("AAudio Try to open %u hz %u bit chan %u %s samples %u",
          this->spec.freq, SDL_AUDIO_BITSIZE(this->spec.format),
@@ -148,6 +150,13 @@ static int aaudio_OpenDevice(_THIS, const char *devname)
         return SDL_SetError("%s : %s", __func__, ctx.AAudio_convertResultToText(res));
     }
 
+    if (!iscapture) {
+        int32_t burst = ctx.AAudioStream_getFramesPerBurst(private->stream);
+        SDL_Log("aaudio: output opened burst=%d bufferFrames=%d capacity=%d rate=%d",
+                (int)burst, (int)ctx.AAudioStream_getBufferSizeInFrames(private->stream),
+                (int)ctx.AAudioStream_getBufferCapacityInFrames(private->stream),
+                (int)ctx.AAudioStream_getSampleRate(private->stream));
+    }
     this->spec.freq = ctx.AAudioStream_getSampleRate(private->stream);
     this->spec.channels = ctx.AAudioStream_getChannelCount(private->stream);
     {

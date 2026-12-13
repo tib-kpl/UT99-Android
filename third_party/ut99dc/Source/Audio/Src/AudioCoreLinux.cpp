@@ -120,7 +120,10 @@ INT OpenAudio( DWORD Rate, INT OutputMode, INT Latency )
 	// UT99_ANDROID_V80_OUYA_LOW_LATENCY_AUDIO:
 	// Keep Android queued audio short. OUYA/Android 4 can otherwise build up
 	// a very audible delay after a few seconds even though playback itself works.
-	INT WantedSamples = (INT)((Rate * Max(Latency,10)) / 1000);
+	// UT99_ANDROID_LOW_LATENCY_BUFFER: sound effects trail the picture by the whole pipeline
+	// (queued buffers + the output route), most noticeably on Bluetooth. 20 ms buffers (512 samples
+	// at 22 kHz) halve what the game itself adds; the adaptive queue depth grows again on underruns.
+	INT WantedSamples = (INT)((Rate * Clamp(Latency,10,20)) / 1000);
 	WantedSamples = Clamp( NextPowerOfTwo(WantedSamples), 256, 1024 );
 
 	Want.freq     = Rate;
