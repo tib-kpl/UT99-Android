@@ -32,7 +32,7 @@ import java.util.Locale;
 final class UpdateChecker {
     private static final String REPO = "tib-kpl/UT99-Android";
     private static final String PREFS = "update_checker";
-    private static final long CHECK_INTERVAL_MS = 3L * 60L * 60L * 1000L;
+    private static final long CHECK_INTERVAL_MS = 15L * 60L * 1000L;
 
     private UpdateChecker() {}
 
