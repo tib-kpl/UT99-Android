@@ -269,45 +269,50 @@ static void aaudio_PlayDevice(_THIS)
     struct SDL_PrivateAudioData *private = this->hidden;
     const Uint8 *src = private->mixbuf;
     int32_t frames = private->mixlen / private->frame_size;
-    int stalled = 0;
+    int stalledMs = 0;
 
     while (frames > 0 && SDL_AtomicGet(&this->enabled)) {
-        aaudio_result_t res;
+        aaudio_result_t res = 0;
+        int failed = 0;
 
+        /* The lock is held only for a non-blocking write: the game thread also takes it (pause,
+         * resume, broken-state detection) and a mutex is not fair, so waiting for the device
+         * must happen outside of it. */
         STREAM_LOCK();
         if (private->disconnected || private->stream == NULL) {
             if (aaudio_ReopenOutput(this) < 0) {
-                STREAM_UNLOCK();
-                /* No output right now: drop this buffer and try again with the next one. */
-                SDL_Delay(50);
-                return;
+                failed = 1;
             }
+        }
+        if (!failed) {
+            res = ctx.AAudioStream_write(private->stream, src, frames, 0);
+            if (res < 0) {
+                LOGI("%s : %s", __func__, ctx.AAudio_convertResultToText(res));
+                private->disconnected = 1; /* any write error: rebuild the stream */
+            }
+        }
+        STREAM_UNLOCK();
+
+        if (failed) {
+            /* No output right now: drop this buffer and try again with the next one. */
+            SDL_Delay(50);
+            return;
+        }
+        if (res > 0) {
+            src += (size_t)res * private->frame_size;
+            frames -= res;
+            stalledMs = 0;
+            continue;
         }
 
-        /* Write all of it: a slow route (Bluetooth) takes only part of the buffer per call,
-         * and dropping the rest is what made the sound stutter. */
-        res = ctx.AAudioStream_write(private->stream, src, frames, 20 * 1000 * 1000 /* 20 ms */);
-        STREAM_UNLOCK();
-        if (res < 0) {
-            LOGI("%s : %s", __func__, ctx.AAudio_convertResultToText(res));
-            private->disconnected = 1; /* any write error: rebuild the stream */
-            if (++stalled > 3) {
-                SDL_Delay(50);
-                return;
-            }
-            continue;
+        /* Buffer full (res == 0) or an error: wait a little, outside the lock. A stream that
+         * accepts nothing for about half a second is rebuilt. */
+        SDL_Delay(2);
+        stalledMs += 2;
+        if (stalledMs >= 500) {
+            private->disconnected = 1;
+            stalledMs = 0;
         }
-        if (res == 0) {
-            /* Nothing accepted for 20 ms; a stream that stays stuck for ~0.5 s is rebuilt. */
-            if (++stalled >= 25) {
-                private->disconnected = 1;
-                stalled = 0;
-            }
-            continue;
-        }
-        stalled = 0;
-        src += (size_t)res * private->frame_size;
-        frames -= res;
     }
 }
 
