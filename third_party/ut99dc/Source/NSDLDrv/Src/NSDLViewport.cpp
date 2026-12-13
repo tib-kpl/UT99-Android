@@ -2484,6 +2484,7 @@ static void UT99AndroidGameplayReleaseMoveKeysV39( UNSDLViewport* Viewport )
 #ifndef UT99_ANDROID_INPUT_ROUTER_V41B_HELPERS
 #define UT99_ANDROID_INPUT_ROUTER_V41B_HELPERS 1
 
+static FLOAT GUT99AimLookScale = 1.f; // set by the aim assistance: slower look when zoomed or on a target
 static INT GUT99AndroidRightStickXv41 = 0;
 static INT GUT99AndroidRightStickYv41 = 0;
 static UBOOL GUT99AndroidTriggerFireDownV41 = 0;
@@ -2588,8 +2589,8 @@ static void UT99AndroidGameplayTickLookV41( UNSDLViewport* Viewport )
     // intentionally moderate to avoid returning to the old over-fast spin bug.
     const FLOAT LookScaleX = 0.00122f;
     const FLOAT LookScaleY = 0.00088f;
-    INT Dx = UT99AndroidClampIntV41( (INT)( (FLOAT)GUT99AndroidRightStickXv41 * LookScaleX ), -96, 96 );
-    INT Dy = UT99AndroidClampIntV41( (INT)( (FLOAT)-GUT99AndroidRightStickYv41 * LookScaleY ), -38, 38 );
+    INT Dx = UT99AndroidClampIntV41( (INT)( (FLOAT)GUT99AndroidRightStickXv41 * LookScaleX * GUT99AimLookScale ), -96, 96 );
+    INT Dy = UT99AndroidClampIntV41( (INT)( (FLOAT)-GUT99AndroidRightStickYv41 * LookScaleY * GUT99AimLookScale ), -38, 38 );
 
     if( Dx != 0 )
         Viewport->CauseInputEvent( IK_MouseX, IST_Axis, (FLOAT)Dx );
