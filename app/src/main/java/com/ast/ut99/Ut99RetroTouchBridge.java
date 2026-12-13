@@ -444,6 +444,7 @@ final class Ut99RetroTouchBridge {
         }
 
         final int nativeUiState = host.ut99RetroTouchUiState();
+        host.ut99OnNativeUiState(nativeUiState);
         final boolean touchCapable = host.ut99RetroTouchHasTouchscreen();
 
         RetroTouchMode wanted = RetroTouchMode.OFF;

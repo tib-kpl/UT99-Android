@@ -79,7 +79,18 @@ public class GameActivity extends SDLActivity {
     }
 
     /** Console menu main screen: offer a newer release over the menu, never during a match. */
+    private static volatile boolean sUpdateAsked;
+    private boolean sawGameplayThisRun;
+
+    /** Fed by the touch bridge: the first menu seen before any gameplay is the main menu. */
+    void ut99OnNativeUiState(int state) {
+        if (state == 2) sawGameplayThisRun = true;
+        else if (state == 1 && !sawGameplayThisRun) ut99ShowUpdatePrompt();
+    }
+
     public static void ut99ShowUpdatePrompt() {
+        if (sUpdateAsked) return;
+        sUpdateAsked = true;
         Log.i(TAG, "UPDATE_PROMPT requested from the menu");
         final GameActivity activity = sUt99V64ActivityRef != null ? sUt99V64ActivityRef.get() : null;
         if (activity == null) return;

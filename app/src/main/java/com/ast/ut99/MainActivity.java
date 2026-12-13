@@ -84,11 +84,8 @@ public class MainActivity extends Activity {
         hideSystemUi();
         // Offer a newer release before the game starts; a restart from the in-game settings
         // or the game management screen is never interrupted.
-        // The console menu variant shows the offer over the game's main menu instead.
-        if (BuildConfig.CONSOLE_MENU || getIntent().getIntExtra("wait_for_game_pid", 0) > 0 || getIntent().getBooleanExtra("manage_game_data", false))
-            startWhenGameStopped();
-        else UpdateChecker.checkThen(this, BuildConfig.BUILD_NUMBER, BuildConfig.CONSOLE_MENU ? "console-menu" : "classic-menu",
-                this::startWhenGameStopped);
+        // The update offer is shown over the game's main menu (GameActivity), not here.
+        startWhenGameStopped();
     }
 
 
