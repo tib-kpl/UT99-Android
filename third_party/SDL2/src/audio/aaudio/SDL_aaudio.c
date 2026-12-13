@@ -114,11 +114,9 @@ static int aaudio_OpenDevice(_THIS, const char *devname)
         return SDL_OutOfMemory();
     }
     private = this->hidden;
+    private->targetMs = 60;
 
-    /* Output: let the system pick its native rate. A stream at any other rate (22050 Hz here) goes
-     * through a path with ~280 ms of buffering; at the native rate the low-latency path is used.
-     * SDL converts from the application's rate when it differs from what we report back. */
-    ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, iscapture ? this->spec.freq : 0);
+    ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, this->spec.freq);
     ctx.AAudioStreamBuilder_setChannelCount(ctx.builder, this->spec.channels);
     if(devname != NULL) {
         int aaudio_device_id = SDL_atoi(devname);
@@ -257,7 +255,7 @@ static int aaudio_ReopenOutput(_THIS)
     private->disconnected = 0;
 
     ctx.AAudioStreamBuilder_setDeviceId(ctx.builder, 0 /* AAUDIO_UNSPECIFIED: default route */);
-    ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, 0); /* native rate, see aaudio_OpenDevice */
+    ctx.AAudioStreamBuilder_setSampleRate(ctx.builder, this->spec.freq);
     ctx.AAudioStreamBuilder_setChannelCount(ctx.builder, this->spec.channels);
     ctx.AAudioStreamBuilder_setDirection(ctx.builder, AAUDIO_DIRECTION_OUTPUT);
     ctx.AAudioStreamBuilder_setFormat(ctx.builder, this->spec.format == AUDIO_S16SYS ? AAUDIO_FORMAT_PCM_I16 : AAUDIO_FORMAT_PCM_FLOAT);
@@ -286,6 +284,7 @@ static void aaudio_PlayDevice(_THIS)
     while (frames > 0 && SDL_AtomicGet(&this->enabled)) {
         aaudio_result_t res = 0;
         int failed = 0;
+        int wait = 0;
 
         /* The lock is held only for a non-blocking write: the game thread also takes it (pause,
          * resume, broken-state detection) and a mutex is not fair, so waiting for the device
@@ -297,10 +296,30 @@ static void aaudio_PlayDevice(_THIS)
             }
         }
         if (!failed) {
-            res = ctx.AAudioStream_write(private->stream, src, frames, 0);
-            if (res < 0) {
-                LOGI("%s : %s", __func__, ctx.AAudio_convertResultToText(res));
-                private->disconnected = 1; /* any write error: rebuild the stream */
+            /* Keep the stream's buffer only partly filled. SDL drains the game's queue as fast as
+             * the stream accepts data, and without a limit the stream's whole buffer (~280 ms on
+             * this path) sits full, which is pure delay between the game and the speaker/headset.
+             * Under-runs make the limit grow, so a slow route (Bluetooth) settles at what it needs. */
+            int32_t xruns = ctx.AAudioStream_getXRunCount(private->stream);
+            if (xruns > private->lastXRuns) {
+                private->targetMs += 20 * (xruns - private->lastXRuns);
+                if (private->targetMs > 240) private->targetMs = 240;
+            }
+            private->lastXRuns = xruns;
+            {
+                int64_t fill = ctx.AAudioStream_getFramesWritten(private->stream) - ctx.AAudioStream_getFramesRead(private->stream);
+                int64_t target = (int64_t)this->spec.freq * private->targetMs / 1000;
+                int64_t room = target - fill;
+                if (room <= 0) {
+                    wait = 1;
+                } else {
+                    int32_t n = frames < room ? frames : (int32_t)room;
+                    res = ctx.AAudioStream_write(private->stream, src, n, 0);
+                    if (res < 0) {
+                        LOGI("%s : %s", __func__, ctx.AAudio_convertResultToText(res));
+                        private->disconnected = 1; /* any write error: rebuild the stream */
+                    }
+                }
             }
         }
         STREAM_UNLOCK();
@@ -317,10 +336,21 @@ static void aaudio_PlayDevice(_THIS)
             continue;
         }
 
-        /* Buffer full (res == 0) or an error: wait a little, outside the lock. A stream that
-         * accepts nothing for about half a second is rebuilt. */
+        /* Buffer full, at its fill limit, or an error: wait a little, outside the lock. A stream
+         * that consumes nothing for about half a second is rebuilt. */
         SDL_Delay(2);
-        stalledMs += 2;
+        if (!wait) {
+            stalledMs += 2;
+        } else {
+            /* At the limit the device is draining; only a frozen read position counts as a stall. */
+            STREAM_LOCK();
+            if (private->stream) {
+                static int64_t lastRead = -1;
+                int64_t now = ctx.AAudioStream_getFramesRead(private->stream);
+                if (now == lastRead) stalledMs += 2; else { stalledMs = 0; lastRead = now; }
+            }
+            STREAM_UNLOCK();
+        }
         if (stalledMs >= 500) {
             private->disconnected = 1;
             stalledMs = 0;

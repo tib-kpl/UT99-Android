@@ -133,7 +133,7 @@ INT OpenAudio( DWORD Rate, INT OutputMode, INT Latency )
 	Want.callback = NULL;
 	Want.userdata = NULL;
 
-	AndroidAudioDevice = SDL_OpenAudioDevice( NULL, 0, &Want, &Have, 0 /* SDL converts to the output rate; the mixer stays at Rate */ );
+	AndroidAudioDevice = SDL_OpenAudioDevice( NULL, 0, &Want, &Have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE );
 	if( !AndroidAudioDevice )
 	{
 		debugf( NAME_Init, TEXT("Android SDL audio: SDL_OpenAudioDevice failed: %s"), appFromAnsi(SDL_GetError()) );

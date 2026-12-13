@@ -44,6 +44,10 @@ struct SDL_PrivateAudioData
 
     /* Set by the error callback when the output route went away (Bluetooth, USB, ...) */
     volatile int disconnected;
+
+    /* Output fill limit (see aaudio_PlayDevice) */
+    int targetMs;
+    int32_t lastXRuns;
 };
 
 void aaudio_ResumeDevices(void);
