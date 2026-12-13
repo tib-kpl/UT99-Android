@@ -1827,6 +1827,19 @@ public class GameActivity extends SDLActivity {
         // Observe input before SDL's focused SurfaceView can consume it. Activity's
         // onGenericMotionEvent is only a fallback and is skipped on SDL's normal path.
         if (isAndroidGamepadSourceV47(event)) {
+            // The D-pad of most pads is a HAT axis and SDL consumes these events before the
+            // Activity fallback below, so the touch overlay has to hear about them here.
+            if (ut99RetroTouchBridge != null && ut99IsRealControllerEventV231(event)
+                    && (Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_X)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_Y)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_Z)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_RZ)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_HAT_X)) > 0.4f
+                        || Math.abs(event.getAxisValue(android.view.MotionEvent.AXIS_HAT_Y)) > 0.4f
+                        || event.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER) > 0.4f
+                        || event.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER) > 0.4f)) {
+                ut99RetroTouchBridge.onHardwareControllerInput();
+            }
             nativeAimAssistInput(ut99IsRealControllerEventV231(event),
                     firstActiveAxisV108(event, android.view.MotionEvent.AXIS_Z, android.view.MotionEvent.AXIS_RX),
                     firstActiveAxisV108(event, android.view.MotionEvent.AXIS_RZ, android.view.MotionEvent.AXIS_RY));
