@@ -34,9 +34,9 @@ and a controller-first console menu.
 > Le jeu passe en français quand l'app est en français (langue du téléphone, ou langue
 > par application sous Android 13+), avec la traduction officielle (`.frt`).
 
+> [!IMPORTANT]
 > No game data is included. You need a legally obtained copy of Unreal Tournament
 > (game data v400 or OldUnreal 469).
-> No game data is included. You need a legally obtained copy of Unreal Tournament.
 > This project is not official and is not endorsed by Epic Games. Unreal Tournament,
 > Unreal Engine and related trademarks are owned by Epic Games.
 
